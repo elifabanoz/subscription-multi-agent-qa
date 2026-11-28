@@ -14,6 +14,7 @@ test('synthetic demo is self-contained and clearly separated from a real QA run'
   assert.deepEqual(snapshot.liveCapabilities, { browser: true, android: true, androidScreenshots: false });
   assert.equal(snapshot.tasks.length, 3);
   assert.equal(snapshot.messages.length, 2);
+  assert.ok(snapshot.activity.some(event => event.type === 'source.read' && event.path === 'src/server.mjs'));
   assert.equal(snapshot.operations.length, 2);
   assert.ok(snapshot.operations.every(operation => !operation.artifact || !operation.artifact.includes('/synthetic/')));
 });

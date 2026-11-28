@@ -6,6 +6,7 @@ import { MessageBus, teamTools } from './message-bus.mjs';
 import { executionFailure, parseFailureReason } from './diagnostics.mjs';
 import { LiveQaRuntime } from './live-runtime.mjs';
 import { RunDashboard } from './dashboard.mjs';
+import { sourceReadEvents, sourceReadResults } from './source-activity.mjs';
 
 export const teamSchema = { ...schema, required: [...schema.required, 'decision'],
   properties: { ...schema.properties, decision: { type: 'string', enum: ['done', 'waiting'] } } };
@@ -59,7 +60,7 @@ export function teamArguments(provider, schemaPath, bridgePath, brokerEnv, optio
     '-c', 'mcp_servers.qa.default_tools_approval_mode="approve"',
     '-c', `mcp_servers.qa.enabled_tools=${JSON.stringify(enabledTools.map(t => t.name))}`,
     '--output-schema', schemaPath, '-'];
-  return ['-p', '--output-format', 'json', '--json-schema', JSON.stringify(teamSchema),
+  return ['-p', '--output-format', 'stream-json', '--verbose', '--json-schema', JSON.stringify(teamSchema),
     '--tools', 'Read,Glob,Grep', '--allowedTools', ['Read', 'Glob', 'Grep', ...enabledTools.map(t => `mcp__qa__${t.name}`)].join(','),
     '--restricted', '--permission-mode', 'dontAsk', '--permission-prompts', 'none',
     '--no-session-persistence', '--disable-slash-commands', '--no-chrome',
@@ -301,10 +302,29 @@ export async function teamAudit(config, repo, out, { signal, onRerun } = {}) {
         SUBSCRIPTION_QA_TOOL_NAMES: JSON.stringify(enabledToolNames) };
       console.log(`[agent] ${task.id}: ${task.provider}`);
       try {
+        const seenSourceEvents = new Set();
+        const pendingReads = new Map();
         const execution = await runProcess(config.providers[task.provider].command,
           teamArguments(task.provider, schemaPath, bridge, brokerEnv, { claudeMaxTurns: limits.claudeMaxTurns }), {
             cwd: directory, timeoutMs: config.timeoutMs, input: teamPrompt(task, context),
-            env: providerEnvironment(process.env, brokerEnv), signal: context.signal
+            env: providerEnvironment(process.env, brokerEnv), signal: context.signal,
+            onStdoutLine: line => {
+              for (const read of sourceReadEvents(task.provider, line, directory)) {
+                const key = read.id && `${task.provider}:${read.id}`;
+                if (key && seenSourceEvents.has(key)) continue;
+                if (key) seenSourceEvents.add(key);
+                if (read.phase === 'requested' && read.id) pendingReads.set(read.id, read.path);
+                pushActivity({ type: read.phase === 'requested' ? 'source.requested' : 'source.read',
+                  timestamp: new Date().toISOString(), agentId: task.id, path: read.path });
+              }
+              for (const result of sourceReadResults(task.provider, line)) {
+                const path = pendingReads.get(result.id);
+                if (!path) continue;
+                pendingReads.delete(result.id);
+                pushActivity({ type: result.success ? 'source.read' : 'source.failed',
+                  timestamp: new Date().toISOString(), agentId: task.id, path });
+              }
+            }
           });
         if (execution.aborted || execution.timedOut || execution.overflow || execution.code !== 0)
           return executionFailure(task.provider, execution);

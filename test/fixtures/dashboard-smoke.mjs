@@ -25,6 +25,7 @@ const sample = {
     { id: 'm2', from: 'frontend-client', to: 'backend-api', kind: 'answer', scenarioId: 'session-expiry', body: 'The login screen is shown and the protected stack is cleared.', inReplyTo: 'm1', createdAt: new Date(Date.now() - 6000).toISOString(), acknowledged: false }
   ],
   activity: [
+    { sequence: 0, timestamp: new Date(Date.now() - 13000).toISOString(), type: 'source.read', agentId: 'inventory', path: 'src/server.mjs' },
     { sequence: 1, timestamp: new Date(Date.now() - 12000).toISOString(), type: 'turn.started', agentId: 'frontend-client', provider: 'claude', turn: 2 },
     { sequence: 2, timestamp: new Date(Date.now() - 9000).toISOString(), type: 'message.sent', from: 'backend-api', to: 'frontend-client', kind: 'question', scenarioId: 'session-expiry', body: 'Which client state is shown after a 401 response?' },
     { sequence: 3, timestamp: new Date(Date.now() - 6000).toISOString(), type: 'message.sent', from: 'frontend-client', to: 'backend-api', kind: 'answer', scenarioId: 'session-expiry', body: 'The protected stack is cleared and login is shown.' },
@@ -58,6 +59,7 @@ try {
   assert.deepEqual(await page.locator('.agent-name').allTextContents(), ['Maya', 'Robin', 'Leo']);
   assert.deepEqual(await page.locator('.agent .avatar').allTextContents(), ['🕵️', '🧑‍🎨', '🧑‍💻']);
   assert.equal(await page.locator('.chat-message').count(), 2);
+  assert.match(await page.locator('#activity').textContent(), /Maya read a source file.*src\/server\.mjs/s);
   assert.deepEqual(await page.locator('.message-head b').allTextContents(), ['Leo', 'Robin']);
   assert.equal(await page.locator('.work-note').count(), 3);
   assert.match(await page.locator('.work-notes').textContent(), /Architecture and trust boundaries mapped/);

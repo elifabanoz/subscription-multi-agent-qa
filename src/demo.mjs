@@ -27,7 +27,8 @@ export function createDemoRecord(now = Date.now()) {
       { sequence: 1, timestamp: at(-12000), type: 'turn.started', agentId: 'frontend-client', provider: 'claude', turn: 2 },
       { sequence: 2, timestamp: at(-9000), type: 'message.sent', from: 'backend-api', to: 'frontend-client', kind: 'question', scenarioId: 'session-expiry', body: 'Which client state is shown after a 401 response?' },
       { sequence: 3, timestamp: at(-6000), type: 'message.sent', from: 'frontend-client', to: 'backend-api', kind: 'answer', scenarioId: 'session-expiry', body: 'The protected stack is cleared and login is shown.' },
-      { sequence: 4, timestamp: at(-3000), type: 'live.tool', agentId: 'frontend-client', tool: 'android_dump_ui', artifact: null }
+      { sequence: 4, timestamp: at(-3000), type: 'live.tool', agentId: 'frontend-client', tool: 'android_dump_ui', artifact: null },
+      { sequence: 5, timestamp: at(-500), type: 'source.read', agentId: 'inventory', path: 'src/server.mjs' }
     ],
     live: { capabilities: { browser: true, android: true, androidScreenshots: false }, operations: [
       { id: 'live-1', agentId: 'frontend-client', tool: 'browser_screenshot', timestamp: at(-2000), artifact: '/synthetic/login.png' },

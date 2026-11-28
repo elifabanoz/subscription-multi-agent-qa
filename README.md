@@ -124,6 +124,10 @@ npm run team -- --repo /absolute/path/to/your-project --config qa.local.json
 `team` prints a random, token-scoped `127.0.0.1` dashboard URL. Open it while the run is active to watch each
 agent's assignment and state, turn start/finish events, inbox checks, explicit agent-to-agent messages and
 browser/Android evidence in an English, chat-style workspace. It does not expose hidden model reasoning.
+The Activity pane also shows source files when Claude reports a Read request and result, or Codex reports a
+successful, unambiguous `cat`/`sed` file read. Only repo-relative paths are shown; file contents are not added
+to the activity feed. Other provider search/read patterns may not appear there, so the feed is not a complete
+file-access log. Reported check citations remain visible in each agent's work notes.
 Search and filter by agent, open recorded screenshots, and stop an active run from the dashboard. On a phone,
 Chat, Agents, Activity and Evidence are separate tabs. The connection label indicates only dashboard connectivity;
 the agent list and provenance chips show whether work or live UI checks actually ran.

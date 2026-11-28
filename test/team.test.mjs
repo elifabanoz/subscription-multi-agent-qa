@@ -474,6 +474,8 @@ test('native arguments expose only communication tools alongside source-reading 
   assert.ok(claude.includes('--strict-mcp-config'));
   assert.ok(claude.includes('--restricted'));
   assert.ok(claude.includes('--no-session-persistence'));
+  assert.equal(claude[claude.indexOf('--output-format') + 1], 'stream-json');
+  assert.ok(claude.includes('--verbose'));
   assert.equal(claude[claude.indexOf('--permission-mode') + 1], 'dontAsk');
   assert.ok(!claude.join(' ').includes(env.SUBSCRIPTION_QA_BUS_TOKEN));
   const mcpConfig = JSON.parse(claude[claude.indexOf('--mcp-config') + 1]);

@@ -103,9 +103,10 @@ export function providerEnvironment(environment = process.env, extras = {}) {
   return filtered;
 }
 
-export function runProcess(command, args, { cwd, timeoutMs = 30000, input = '', env = process.env, signal, binaryStdout = false } = {}) {
+export function runProcess(command, args, { cwd, timeoutMs = 30000, input = '', env = process.env, signal, binaryStdout = false, onStdoutLine } = {}) {
   return new Promise(resolveResult => {
     let stdout = '', stdoutChunks = [], stderr = '', outputBytes = 0;
+    let lineBuffer = '';
     let ended = false, timedOut = false, overflow = false, aborted = Boolean(signal?.aborted);
     if (aborted) { resolveResult({ code: -1, stdout, stderr, timedOut, overflow, aborted }); return; }
     let killTimer;
@@ -129,6 +130,7 @@ export function runProcess(command, args, { cwd, timeoutMs = 30000, input = '', 
     const finish = (code, exitSignal = null) => {
       if (ended) return;
       ended = true; clearTimeout(timer); clearTimeout(killTimer);
+      if (lineBuffer && onStdoutLine) { try { onStdoutLine(lineBuffer); } catch {} }
       signal?.removeEventListener('abort', onAbort);
       resolveResult({ code, stdout: binaryStdout ? Buffer.concat(stdoutChunks) : stdout,
         stderr, timedOut, overflow, aborted, exitSignal });
@@ -137,7 +139,15 @@ export function runProcess(command, args, { cwd, timeoutMs = 30000, input = '', 
       outputBytes += chunk.length;
       if (outputBytes > 4 * 1024 * 1024) { overflow = true; stop(); return; }
       if (kind === 'out' && binaryStdout) stdoutChunks.push(Buffer.from(chunk));
-      else if (kind === 'out') stdout += chunk;
+      else if (kind === 'out') {
+        stdout += chunk;
+        if (onStdoutLine) {
+          const lines = (lineBuffer + chunk).split(/\r?\n/);
+          lineBuffer = lines.pop();
+          for (const line of lines) if (line.length <= 200000) { try { onStdoutLine(line); } catch {} }
+          if (lineBuffer.length > 200000) lineBuffer = '';
+        }
+      }
       else stderr += chunk;
     }
     child.stdout.on('data', chunk => collect('out', binaryStdout ? chunk : chunk.toString()));
@@ -226,7 +236,10 @@ export function argumentsFor(provider, schemaPath) {
 export function parseOutput(provider, stdout, { liveEvidence = new Map() } = {}) {
   let result;
   if (provider === 'claude') {
-    const envelope = JSON.parse(stdout);
+    let envelope;
+    try { envelope = JSON.parse(stdout); }
+    catch { envelope = stdout.split(/\r?\n/).filter(Boolean).map(line => JSON.parse(line)).findLast(event => event.type === 'result'); }
+    if (!envelope) throw new Error('Missing final result.');
     if (envelope.is_error || (envelope.subtype && envelope.subtype !== 'success')) throw new Error('Provider reported failure.');
     result = envelope.structured_output ?? JSON.parse(envelope.result);
   } else {

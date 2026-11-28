@@ -117,6 +117,8 @@ test('provider args retain permission checks and subscription-capable modes', ()
 test('native provider output formats normalize to the same report', () => {
   assert.deepEqual(parseOutput('codex', codexOutput(result)), result);
   assert.deepEqual(parseOutput('claude', JSON.stringify(envelope)), result);
+  assert.deepEqual(parseOutput('claude', [JSON.stringify({ type: 'assistant', message: { content: [] } }),
+    JSON.stringify({ type: 'result', ...envelope })].join('\n')), result);
 });
 
 test('errors, truncated responses and unsupported pass claims cannot become success', () => {
@@ -182,4 +184,13 @@ test('process arguments are literal and never interpreted by a shell', async () 
   const literal = '$(printf SHOULD_NOT_RUN); `printf NO`';
   const r = await runProcess(process.execPath, ['-e', 'process.stdout.write(process.argv[1])', literal]);
   assert.equal(r.stdout, literal); assert.equal(r.code, 0);
+});
+
+test('process line callback receives streaming lines without changing final output', async () => {
+  const lines = [];
+  const script = "process.stdout.write('first\\n'); setTimeout(() => process.stdout.write('second'), 5)";
+  const output = await runProcess(process.execPath, ['-e', script], { onStdoutLine: line => lines.push(line) });
+  assert.equal(output.code, 0);
+  assert.equal(output.stdout, 'first\nsecond');
+  assert.deepEqual(lines, ['first', 'second']);
 });

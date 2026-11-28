@@ -41,6 +41,16 @@ test('dashboard snapshot exposes explicit collaboration data without task histor
   });
 });
 
+test('dashboard activity retains safe relative source paths but rejects absolute paths', () => {
+  const snapshot = dashboardSnapshot({ ...record, activity: [
+    { type: 'source.read', agentId: 'frontend', path: 'src/app.mjs' },
+    { type: 'source.read', agentId: 'frontend', path: '../private.env' },
+    { type: 'source.read', agentId: 'frontend', path: '/home/user/private.env' },
+    { type: 'source.read', agentId: 'frontend', path: 'https://example.com/token' }
+  ] });
+  assert.deepEqual(snapshot.activity.map(item => item.path), ['src/app.mjs', null, null, null]);
+});
+
 test('dashboard work notes cite bounded relative source locations from reported evidence', () => {
   const snapshot = dashboardSnapshot({ ...record, tasks: { frontend: { ...record.tasks.frontend,
     result: { summary: 'Reviewed the login flow', checks: [{ name: 'Login', status: 'source_observation', evidence: [

@@ -22,6 +22,17 @@ test('Claude model turn exhaustion is distinguishable from subscription rate lim
   assert.equal(rate.reason, 'RATE_OR_USAGE_LIMIT_REPORTED');
 });
 
+test('Claude stream-json failures use the final result event without saving model text', () => {
+  const stdout = [
+    { type: 'assistant', message: { content: 'private-source-value' } },
+    { type: 'result', is_error: true, subtype: 'error_max_turns', result: 'private-source-value' }
+  ].map(JSON.stringify).join('\n') + '\n';
+  const failure = executionFailure('claude', { code: 1, stderr: '', stdout });
+  assert.equal(failure.reason, 'CLAUDE_MAX_TURNS');
+  assert.equal(failure.diagnostic.providerResultType, 'error_max_turns');
+  assert.ok(!JSON.stringify(failure).includes('private-source-value'));
+});
+
 test('diagnostics retain no error text, source text, tokens or unrecognized provider fields', () => {
   const failure = executionFailure('claude', { code: 1, stderr: 'Unauthorized secret-token-fixture', stdout: JSON.stringify({
     is_error: true, subtype: 'PRIVATE_SUBTYPE_VALUE', result: 'private-source-value', errors: ['user@example.test']

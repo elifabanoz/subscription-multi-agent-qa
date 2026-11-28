@@ -26,9 +26,19 @@ export function executionFailure(provider, execution, fallback = 'CLI_NONZERO_EX
   let reportedErrors = execution.stderr ?? '';
   try {
     if (provider === 'claude') {
-      const envelope = JSON.parse(execution.stdout);
-      if (knownSubtypes.has(envelope.subtype)) diagnostic.providerResultType = envelope.subtype;
-      if (envelope.is_error || envelope.subtype?.startsWith('error_')) {
+      let envelope;
+      try { envelope = JSON.parse(execution.stdout); }
+      catch {
+        // stream-json emits one event per line; only the final result is diagnostic.
+        for (const line of (execution.stdout ?? '').split(/\r?\n/)) {
+          if (!line.trim()) continue;
+          let event;
+          try { event = JSON.parse(line); } catch { continue; }
+          if (event.type === 'result') envelope = event;
+        }
+      }
+      if (knownSubtypes.has(envelope?.subtype)) diagnostic.providerResultType = envelope.subtype;
+      if (envelope?.is_error || envelope?.subtype?.startsWith('error_')) {
         const messages = Array.isArray(envelope.errors) ? envelope.errors.filter(x => typeof x === 'string') : [];
         reportedErrors += '\n' + messages.join('\n');
         if (typeof envelope.result === 'string') reportedErrors += '\n' + envelope.result;

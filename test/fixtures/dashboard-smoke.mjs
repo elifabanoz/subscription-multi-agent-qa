@@ -16,7 +16,7 @@ const sample = {
     { id: 'backend-api', provider: 'codex', role: 'API QA', focus: 'Check ownership, validation and the client/server contract.' }
   ],
   tasks: {
-    inventory: { provider: 'codex', state: 'completed', turns: 1, result: { summary: 'Architecture and trust boundaries mapped.', checks: [{ name: 'Inventory', status: 'source_observation' }] } },
+    inventory: { provider: 'codex', state: 'completed', turns: 1, result: { summary: 'Architecture and trust boundaries mapped.', checks: [{ name: 'Inventory', status: 'source_observation', evidence: ['Mapped src/server.mjs:8'] }] } },
     'frontend-client': { provider: 'claude', state: 'running', turns: 2, result: { summary: 'Browser and Android flows are being checked.', checks: [] } },
     'backend-api': { provider: 'codex', state: 'waiting', turns: 2, result: { summary: 'Waiting for the client contract answer.', checks: [{ name: 'Ownership', status: 'not_tested' }] } }
   },
@@ -55,17 +55,24 @@ try {
   const page = await browser.newPage({ viewport: { width: 1440, height: 1000 }, deviceScaleFactor: 1 });
   await page.goto(url, { waitUntil: 'networkidle' });
   assert.equal(await page.locator('.agent').count(), 3);
+  assert.deepEqual(await page.locator('.agent-name').allTextContents(), ['Maya', 'Robin', 'Leo']);
+  assert.deepEqual(await page.locator('.agent .avatar').allTextContents(), ['🕵️', '🧑‍🎨', '🧑‍💻']);
   assert.equal(await page.locator('.chat-message').count(), 2);
+  assert.deepEqual(await page.locator('.message-head b').allTextContents(), ['Leo', 'Robin']);
+  assert.equal(await page.locator('.work-note').count(), 3);
+  assert.match(await page.locator('.work-notes').textContent(), /Architecture and trust boundaries mapped/);
+  assert.match(await page.locator('.work-note-sources').textContent(), /Cited: src\/server\.mjs:8/);
+  assert.equal(await page.locator('#chat').evaluate(node => node.scrollTop), 0);
   assert.equal(await page.locator('.reply-context').count(), 1);
-  assert.equal(await page.locator('.check-badge').count(), 2);
-  assert.match(await page.locator('.check-badge').first().textContent(), /Inventory: source observation/);
+  await page.locator('.work-note').first().locator('summary').click();
+  assert.match(await page.locator('.work-note').first().textContent(), /Inventory · source observation/);
   assert.equal(await page.locator('.provenance-chip').count(), 4);
   assert.match(await page.locator('#provenance').textContent(), /checkout clean/);
   assert.match(await page.locator('#provenance').textContent(), /live UI yes/);
   assert.equal(await page.locator('h1').textContent(), 'Subscription QA');
   assert.equal(await page.locator('h2').count(), 4);
   assert.equal(await page.locator('.reply-context').textContent(),
-    'Reply to backend-api: Which client state is shown after a 401 response?');
+    'Reply to Leo: Which client state is shown after a 401 response?');
   assert.equal(await page.locator('#conversationMeta').textContent(), '2 messages · 2/100 budget · 33 sends/agent');
   assert.match(await page.locator('#evidenceSummary').textContent(), /Browser on · Android on · screenshots off/);
   assert.equal(await page.locator('#connection').textContent(), 'Dashboard connected');
@@ -75,15 +82,22 @@ try {
   assert.equal(evidenceResponse.headers()['content-type'], 'image/png');
   await page.locator('#agentFilter').selectOption('backend-api');
   assert.equal(await page.locator('.agent:visible').count(), 1);
+  assert.equal(await page.locator('.work-note:visible').count(), 1);
   assert.equal(await page.locator('.chat-message:visible').count(), 2);
   await page.locator('#search').fill('protected stack');
   assert.equal(await page.locator('.chat-message:visible').count(), 1);
   await page.locator('#search').clear();
   await page.locator('#agentFilter').selectOption('');
+  await page.locator('.agent').filter({ hasText: 'Robin' }).click();
+  assert.equal(await page.locator('#agentFilter').inputValue(), 'frontend-client');
+  assert.equal(await page.locator('.work-note:visible').count(), 1);
+  await page.locator('.agent.selected').click();
+  assert.equal(await page.locator('#agentFilter').inputValue(), '');
   await page.locator('#stopRun').click();
   assert.equal(stopRequests, 1);
   dashboard.update({ ...sample, finishedAt: new Date().toISOString(), stopReason: 'SMOKE_COMPLETE' });
   await page.waitForFunction(() => document.getElementById('connection')?.textContent === 'Run interrupted');
+  assert.equal(await page.locator('.work-note').first().locator('details').getAttribute('open'), '');
   assert.equal(await page.locator('#connection').textContent(), 'Run interrupted');
   assert.equal(await page.locator('#reportLink').isVisible(), true);
   assert.equal((await page.request.get(new URL(await page.locator('#reportLink').getAttribute('href'), url).toString())).status(), 200);
@@ -95,6 +109,10 @@ try {
   assert.match(await page.locator('#mobileProvenance').textContent(), / · /);
   assert.equal(await page.locator('#chatPane').isVisible(), true);
   assert.equal(await page.locator('#agentsPane').isVisible(), false);
+  await page.getByRole('tab', { name: 'Agents' }).click();
+  await page.locator('.agent').filter({ hasText: 'Robin' }).click();
+  assert.equal(await page.locator('#chatPane').isVisible(), true);
+  assert.equal(await page.locator('#agentFilter').inputValue(), 'frontend-client');
   await page.getByRole('tab', { name: 'Evidence' }).click();
   assert.equal(await page.locator('#chatPane').isVisible(), false);
   assert.equal(await page.locator('#evidencePane').isVisible(), true);

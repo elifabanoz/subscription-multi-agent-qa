@@ -41,6 +41,18 @@ test('dashboard snapshot exposes explicit collaboration data without task histor
   });
 });
 
+test('dashboard work notes cite bounded relative source locations from reported evidence', () => {
+  const snapshot = dashboardSnapshot({ ...record, tasks: { frontend: { ...record.tasks.frontend,
+    result: { summary: 'Reviewed the login flow', checks: [{ name: 'Login', status: 'source_observation', evidence: [
+      'Observed src/login.mjs:8 and src/auth/session.ts:21; repeated src/login.mjs:8.',
+      'Remote https://example.com:80 is not a source file. [live:live-1]',
+      'More src/a.ts:1 src/b.ts:2 src/c.ts:3 src/d.ts:4'
+    ] }] } } } });
+  assert.deepEqual(snapshot.tasks[0].checkDetails, [{ name: 'Login', status: 'source_observation',
+    sources: ['src/login.mjs:8', 'src/auth/session.ts:21', 'src/a.ts:1', 'src/b.ts:2'] }]);
+  assert.equal(JSON.stringify(snapshot).includes('Remote https://'), false);
+});
+
 test('dashboard snapshot exposes bounded run provenance without inventing missing booleans', () => {
   const snapshot = dashboardSnapshot({ ...record, version: '0.6.0', dirtyCheckout: false,
     liveUiTestsExecuted: true, evidenceIndependentlyVerified: false });

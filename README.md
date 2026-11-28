@@ -39,7 +39,7 @@ This is not a penetration-testing tool.
 - Node.js 22+
 - Git
 - Chromium installed through Playwright for browser QA
-- Android SDK Platform Tools (`adb`) plus a running emulator/device, or an existing AVD and Android Emulator executable for automatic startup
+- Android SDK Platform Tools (`adb`) plus a running emulator/device, or an existing AVD and Android Emulator executable for automatic startup; `aapt` from Android build tools when installing an APK
 - Official Codex CLI, signed in with ChatGPT: `codex login`
 - Official Claude Code CLI, signed in with a Claude subscription: `claude auth login`
 
@@ -140,6 +140,11 @@ To have `team` start a local target and emulator, add these optional settings to
         "avd": "QA_Pixel",
         "headless": true,
         "timeoutMs": 180000
+      },
+      "install": {
+        "apkPath": "android/app/build/outputs/apk/debug/app-debug.apk",
+        "aaptCommand": "aapt",
+        "timeoutMs": 120000
       }
     }
   }
@@ -149,8 +154,11 @@ To have `team` start a local target and emulator, add these optional settings to
 This is the `live` portion of the config; keep the remaining top-level fields from `qa.config.json`.
 Replace the web command, repository-relative `cwd`, readiness path, AVD name and package with your own test
 setup. The ready URL must return HTTP 2xx/3xx on the configured loopback origin. The even emulator port in
-`serial` is passed to the emulator. The AVD must already exist and the configured package must already be
-installed; `team` waits for Android boot and checks the package before scheduling agents. Browser and Android
+`serial` is passed to the emulator. The AVD must already exist. If `install` is present, `team` checks that the
+repository-relative APK exists and its manifest package matches `live.android.package`, then installs or updates
+it on the selected emulator with `adb install -r -t`. Set `aaptCommand` to the installed Android build-tools
+executable if `aapt` is not on `PATH`. Without `install`, the package must already be installed. `team` waits
+for Android boot and checks the package before scheduling agents. It does not build the APK. Browser and Android
 agents then open the page and app with their existing live tools. No shell is used for startup commands.
 If the web server or emulator is already ready, the runner reuses it and does not stop it. It stops only its
 own processes when the run dashboard closes. `live:doctor` checks installed capabilities without launching
@@ -231,7 +239,7 @@ npm run capture:demo
 
 - This release is a public technical preview for developers and QA teams, not a hosted SaaS product.
 - Real runs require the user's own active Codex and Claude subscription sessions.
-- The runner can start an explicitly configured local server and AVD. It does not build, install, seed or deploy the target application; the user supplies the start command and an installed Android package.
+- The runner can start an explicitly configured local server and AVD and optionally install a specified APK on that emulator. It does not build, seed or deploy the target application; the user supplies the start command and either an APK or an already installed package.
 - Live browser and Android checks are opt-in. A configured capability is not reported as an executed test unless an operation actually ran.
 - GitHub Actions verifies code and the synthetic Chromium dashboard smoke test, but cannot verify private subscription sessions.
 - The synthetic dashboard demo is labeled as a demo; its sample messages and evidence do not prove any agent or UI test ran.

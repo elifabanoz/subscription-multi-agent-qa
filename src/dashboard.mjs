@@ -105,7 +105,8 @@ export function dashboardSnapshot(record = {}) {
   };
   const startup = {
     browser: ['started', 'reused'].includes(record.live?.startup?.browser) ? record.live.startup.browser : null,
-    android: ['started', 'reused'].includes(record.live?.startup?.android) ? record.live.startup.android : null
+    android: ['started', 'reused'].includes(record.live?.startup?.android) ? record.live.startup.android : null,
+    apk: record.live?.startup?.apk === 'installed' ? 'installed' : null
   };
   const activity = (record.activity ?? []).slice(-250).map(event => ({
     sequence: event.sequence ?? null,
@@ -233,7 +234,7 @@ function renderNotes(data,chat,expanded){
 }
 function render(data){
   const providers=new Map(data.tasks.map(task=>[task.id,task.provider]));el('runName').textContent=[data.repository,data.commit?.slice(0,10)].filter(Boolean).join(' · ')||'Local QA run';el('mode').textContent=({'synthetic-dashboard-demo':'Synthetic demo','source-audit':'Source review','live-team-source-audit':'Team source review','controlled-live-qa':'Controlled live QA'})[data.mode]||data.mode||'';const provenance=el('provenance'),truth=value=>value===true?'yes':value===false?'no':'unknown';provenance.replaceChildren();const provenanceItems=[['v',data.provenance?.version,''],['checkout',data.provenance?.dirtyCheckout===true?'dirty':data.provenance?.dirtyCheckout===false?'clean':'unknown',data.provenance?.dirtyCheckout===false?'good':data.provenance?.dirtyCheckout===true?'warn':''],['live UI',truth(data.provenance?.liveUiTestsExecuted),data.provenance?.liveUiTestsExecuted===true?'good':''],['independent evidence',truth(data.provenance?.evidenceIndependentlyVerified),data.provenance?.evidenceIndependentlyVerified===true?'good':'']];for(const [label,value,tone] of provenanceItems)provenance.append(node('span','provenance-chip '+tone,label+' '+(value??'unknown')));const running=data.tasks.filter(task=>task.state==='running'),waiting=data.tasks.filter(task=>task.state==='waiting');el('agentSummary').textContent=data.tasks.length+' agents · '+running.length+' active';
-  for(const [label,value] of [['web',data.startup?.browser],['Android',data.startup?.android]])
+  for(const [label,value] of [['web',data.startup?.browser],['Android',data.startup?.android],['APK',data.startup?.apk]])
     if(value)provenance.append(node('span','provenance-chip good',label+' '+value));
   const agents=el('agents');agents.replaceChildren();if(!data.tasks.length)agents.append(empty('No agents yet'));
   for(const task of data.tasks){

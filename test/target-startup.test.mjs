@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createServer as createHttpServer } from 'node:http';
 import { createServer as createTcpServer } from 'node:net';
 import { EventEmitter } from 'node:events';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { TargetStartup } from '../src/target-startup.mjs';
@@ -79,4 +79,38 @@ test('startup rejects an escaped working directory and an absent Android package
     launch: () => { throw new Error('Existing device must be reused'); }
   });
   await assert.rejects(() => android.start(), /not installed/i);
+});
+
+test('explicit APK install verifies manifest package before calling adb install', async t => {
+  const repo = await temporaryRepo(t);
+  await writeFile(join(repo, 'fixture.apk'), 'nonempty APK fixture');
+  const calls = [];
+  const config = { live: { android: { enabled: true, serial: 'emulator-5554',
+    package: 'org.example.fixture', emulator: { avd: 'QA_Pixel' },
+    install: { apkPath: 'fixture.apk', aaptCommand: 'aapt' } } } };
+  const execute = async (command, args) => {
+    calls.push({ command, args });
+    if (args.includes('getprop')) return { code: 0, stdout: '1\n' };
+    if (command === 'aapt') return { code: 0, stdout: "package: name='org.example.fixture' versionCode='1'\n" };
+    if (args.includes('install')) return { code: 0, stdout: 'Success\n' };
+    if (args.includes('pm')) return { code: 0, stdout: 'package:/data/app/base.apk\n' };
+    throw new Error('Unexpected command');
+  };
+  const target = new TargetStartup(config, repo, { execute,
+    launch: () => { throw new Error('Existing emulator must be reused'); } });
+  assert.equal((await target.start()).apk, 'installed');
+  const install = calls.find(call => call.args.includes('install'));
+  assert.deepEqual(install.args.slice(0, 5), ['-s', 'emulator-5554', 'install', '-r', '-t']);
+  assert.equal(install.args[5], await realpath(join(repo, 'fixture.apk')));
+  await target.close();
+
+  const mismatchCalls = [];
+  const mismatch = new TargetStartup(config, repo, { execute: async (command, args) => {
+    mismatchCalls.push(args);
+    if (args.includes('getprop')) return { code: 0, stdout: '1\n' };
+    if (command === 'aapt') return { code: 0, stdout: "package: name='org.example.other'\n" };
+    throw new Error('Installer must not run for a mismatched package');
+  } });
+  await assert.rejects(() => mismatch.start(), /does not match/i);
+  assert.equal(mismatchCalls.some(args => args.includes('install')), false);
 });

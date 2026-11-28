@@ -109,6 +109,15 @@ export function validateConfig(config) {
       if (!port || Number(port) < 5554 || Number(port) > 5682 || Number(port) % 2)
         throw new Error('Automatic emulator startup requires an even emulator port in live.android.serial.');
     }
+    const install = android.install;
+    if (install !== undefined) {
+      if (!emulator || !install || typeof install !== 'object' || Array.isArray(install) ||
+        typeof install.apkPath !== 'string' || !install.apkPath.toLowerCase().endsWith('.apk') ||
+        !install.apkPath.trim() || install.apkPath.includes('\0'))
+        throw new Error('live.android.install.apkPath requires an emulator and a repository-relative APK path.');
+      if (install.aaptCommand !== undefined) launchCommand(install.aaptCommand, 'live.android.install.aapt');
+      startupTimeout(install.timeoutMs, 'live.android.install');
+    }
   } else if (config.live?.android?.emulator !== undefined) {
     throw new Error('Enable live.android before configuring emulator startup.');
   }

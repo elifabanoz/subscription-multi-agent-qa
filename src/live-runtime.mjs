@@ -227,6 +227,16 @@ export class LiveQaRuntime {
     const top = activities.split(/\r?\n/).find(line => /topResumedActivity=/.test(line)) ?? '';
     if (!inTarget.test(top)) throw new Error('ANDROID_APP_NOT_FOREGROUND');
   }
+  async waitForAndroidAppForeground(timeoutMs = 8000) {
+    const deadline = Date.now() + timeoutMs;
+    for (;;) {
+      try { await this.assertAndroidAppForeground(); return; }
+      catch (error) {
+        if (error.message !== 'ANDROID_APP_NOT_FOREGROUND' || Date.now() >= deadline) throw error;
+      }
+      await new Promise(resolveWait => setTimeout(resolveWait, 250));
+    }
+  }
   selector(value) {
     if (!bounded(value, 500)) throw new Error('INVALID_SELECTOR');
     return value;
@@ -344,6 +354,7 @@ export class LiveQaRuntime {
       const activity = this.config.android.activity;
       if (activity) await this.adb(['shell', 'am', 'start', '-W', '-n', activity]);
       else await this.adb(['shell', 'monkey', '-p', packageName, '-c', 'android.intent.category.LAUNCHER', '1']);
+      await this.waitForAndroidAppForeground();
       return this.record(agentId, name, { package: packageName, activity: activity ?? null });
     }
     if (name === 'android_screenshot' && this.config.android.allowScreenshots !== true)

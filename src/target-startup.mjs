@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { realpath } from 'node:fs/promises';
+import { realpath, stat } from 'node:fs/promises';
 import { isAbsolute, relative, resolve, sep } from 'node:path';
 import { runProcess } from './core.mjs';
 
@@ -72,6 +72,28 @@ export class TargetStartup {
       throw new Error('Configured Android package is not installed on the selected emulator.');
   }
 
+  async installApk() {
+    const android = this.config.android;
+    const install = android.install;
+    if (isAbsolute(install.apkPath)) throw new Error('APK path must be repository-relative.');
+    const root = await realpath(this.repo);
+    const apk = await realpath(resolve(root, install.apkPath));
+    if (!inside(root, apk) || !apk.toLowerCase().endsWith('.apk'))
+      throw new Error('APK path must stay inside the selected repository.');
+    const file = await stat(apk);
+    if (!file.isFile() || file.size === 0 || file.size > 1024 * 1024 * 1024)
+      throw new Error('APK must be a nonempty file no larger than 1 GB.');
+    const manifest = await this.execute(install.aaptCommand ?? 'aapt', ['dump', 'badging', apk], { timeoutMs: 15000 });
+    const packageName = /^package:\s+name='([^']+)'/m.exec(manifest.stdout ?? '')?.[1];
+    if (manifest.code !== 0 || !packageName) throw new Error('Cannot verify APK package; configure aaptCommand.');
+    if (packageName !== android.package) throw new Error('APK package does not match live.android.package.');
+    const installed = await this.execute(android.adbCommand ?? 'adb',
+      ['-s', android.serial, 'install', '-r', '-t', apk], { timeoutMs: install.timeoutMs ?? 120000 });
+    if (installed.code !== 0 || !/\bSuccess\b/.test(installed.stdout ?? ''))
+      throw new Error('APK installation failed on the selected emulator.');
+    this.status.apk = 'installed';
+  }
+
   async start(signal) {
     try {
       const browser = this.config.browser;
@@ -97,6 +119,7 @@ export class TargetStartup {
           await this.waitFor(() => this.androidBooted(), child, settings.timeoutMs ?? 180000, signal, 'Android emulator');
           this.status.android = 'started';
         }
+        if (android.install) await this.installApk();
         await this.requireAndroidPackage();
       }
       return { ...this.status };

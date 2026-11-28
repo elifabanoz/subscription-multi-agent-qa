@@ -64,6 +64,14 @@ test('live config restricts browser origins and Android identifiers', () => {
   assert.throws(() => validateConfig(startup), /readyPath/i);
   startup.live.browser.start.readyPath = '/health'; startup.live.android.serial = 'emulator-5555';
   assert.throws(() => validateConfig(startup), /even emulator port/i);
+  startup.live.android.serial = 'emulator-5554';
+  startup.live.android.install = { apkPath: 'android/app-debug.apk', aaptCommand: 'aapt' };
+  assert.doesNotThrow(() => validateConfig(startup));
+  startup.live.android.install.apkPath = 'android/app-debug.zip';
+  assert.throws(() => validateConfig(startup), /apkPath/i);
+  startup.live.android.install.apkPath = 'android/app-debug.apk';
+  delete startup.live.android.emulator;
+  assert.throws(() => validateConfig(startup), /apkPath/i);
 });
 
 test('browser and Android tools produce agent-bound evidence', async t => {
@@ -112,6 +120,19 @@ test('browser and Android tools produce agent-bound evidence', async t => {
   await assert.rejects(() => runtime.call('qa', 'android_input_text', { text: 'bad;command' }), /NOT_SAFE/);
   assert.ok(runtime.evidenceIds('qa').size >= 5);
   assert.ok(executed.some(args => args.includes('monkey')));
+});
+
+test('Android app launch waits for the configured package to reach foreground', async () => {
+  let focusChecks = 0;
+  const runtime = new LiveQaRuntime(baseConfig, '/tmp/live-foreground-wait', {
+    execute: async (_command, args) => ({ code: 0, stderr: '', stdout: args.includes('dumpsys')
+      ? `mCurrentFocus=Window{ ${++focusChecks >= 3 ? 'com.example.app/.MainActivity' : 'com.android.launcher/.Home'} }`
+      : 'ok' })
+  });
+  const opened = await runtime.call('qa', 'android_start_app', {});
+  assert.equal(opened.package, 'com.example.app');
+  assert.equal(focusChecks, 3);
+  await runtime.close();
 });
 
 test('browser screenshots mask editable fields', async () => {
@@ -223,7 +244,8 @@ test('Android explicit activity starts through am without a shell', async () => 
   const config = structuredClone(baseConfig);
   config.live.android.activity = 'com.example.app/.MainActivity';
   const calls = [];
-  const execute = async (command, args) => { calls.push({ command, args }); return { code: 0, stdout: 'ok', stderr: '' }; };
+  const execute = async (command, args) => { calls.push({ command, args }); return { code: 0,
+    stdout: args.includes('dumpsys') ? 'mCurrentFocus=Window{ com.example.app/.MainActivity }' : 'ok', stderr: '' }; };
   const runtime = new LiveQaRuntime(config, '/tmp/live-activity', { browserType, execute });
   const result = await runtime.call('qa', 'android_start_app', {});
   assert.equal(result.activity, 'com.example.app/.MainActivity');

@@ -73,11 +73,11 @@ test('dashboard snapshot exposes bounded run provenance without inventing missin
     evidenceIndependentlyVerified: false
   });
   const withStartup = dashboardSnapshot({ ...record, live: { ...record.live,
-    startup: { browser: 'started', android: 'reused' } } });
-  assert.deepEqual(withStartup.startup, { browser: 'started', android: 'reused' });
+    startup: { browser: 'started', android: 'reused', apk: 'installed' } } });
+  assert.deepEqual(withStartup.startup, { browser: 'started', android: 'reused', apk: 'installed' });
   const unknown = dashboardSnapshot({ ...record, live: { ...record.live,
-    startup: { browser: 'unverified', android: 'manual' } } });
-  assert.deepEqual(unknown.startup, { browser: null, android: null });
+    startup: { browser: 'unverified', android: 'manual', apk: 'unknown' } } });
+  assert.deepEqual(unknown.startup, { browser: null, android: null, apk: null });
 });
 
 test('dashboard snapshot preserves reply relationships for readable conversations', () => {

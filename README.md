@@ -17,6 +17,7 @@ store or proxy OpenAI/Anthropic API keys.
 - Requires evidence with repository-relative paths and line numbers.
 - Drives a real Chromium session through Playwright when browser live mode is enabled.
 - Drives a running Android emulator or device through restricted ADB actions when Android live mode is enabled.
+- Optionally starts a configured local web server and disposable Android AVD, waits for readiness, and closes only processes it launched.
 - Binds every `passed` or `failed` claim to an evidence ID produced by a real live tool call.
 - Reconciles mislabeled live claims to recorded assertion names and outcomes, splitting grouped assertions into separate checks. A screenshot alone cannot prove a pass, and a failed assertion cannot become a pass.
 - Marks any remaining unsupported live claim `not_tested` so one bad citation cannot turn into a false pass or stop unrelated agents.
@@ -27,9 +28,9 @@ store or proxy OpenAI/Anthropic API keys.
 - Writes structured reports to `runs/<id>/report.json` and events to `events.jsonl`.
 - Shows agent states, explicit inter-agent messages and live evidence in a token-scoped local dashboard.
 
-Live QA is opt-in and disabled in the example config. The runner does not start the target application,
-create production accounts, send email or execute the target project's scripts. Start an isolated local or
-staging target yourself, explicitly allow its browser origin, and connect a disposable Android test device.
+Live QA is opt-in and disabled in the example config. The runner starts target processes only when explicit
+`live.browser.start` or `live.android.emulator` settings are present. It does not create production accounts,
+send email or choose a project's build/start command. Use an isolated local or staging target.
 This is not a penetration-testing tool.
 
 ## Requirements
@@ -38,7 +39,7 @@ This is not a penetration-testing tool.
 - Node.js 22+
 - Git
 - Chromium installed through Playwright for browser QA
-- Android SDK Platform Tools (`adb`) plus a running emulator/device for Android QA
+- Android SDK Platform Tools (`adb`) plus a running emulator/device, or an existing AVD and Android Emulator executable for automatic startup
 - Official Codex CLI, signed in with ChatGPT: `codex login`
 - Official Claude Code CLI, signed in with a Claude subscription: `claude auth login`
 
@@ -111,6 +112,49 @@ uses the package launcher intent. Use synthetic test accounts
 and non-production data; taps and back navigation can leave the app on that test device. Android screenshots are
 not field-masked. They remain disabled unless `allowScreenshots` is explicitly set to `true`; enable them only on
 synthetic, reviewed screens.
+
+To have `team` start a local target and emulator, add these optional settings to your ignored `qa.local.json`:
+
+```json
+{
+  "live": {
+    "browser": {
+      "enabled": true,
+      "baseUrl": "http://127.0.0.1:3000",
+      "allowedOrigins": ["http://127.0.0.1:3000"],
+      "start": {
+        "command": "npm",
+        "args": ["run", "dev"],
+        "cwd": "web",
+        "readyPath": "/health",
+        "timeoutMs": 120000
+      }
+    },
+    "android": {
+      "enabled": true,
+      "adbCommand": "adb",
+      "serial": "emulator-5554",
+      "package": "com.example.app",
+      "emulator": {
+        "command": "emulator",
+        "avd": "QA_Pixel",
+        "headless": true,
+        "timeoutMs": 180000
+      }
+    }
+  }
+}
+```
+
+This is the `live` portion of the config; keep the remaining top-level fields from `qa.config.json`.
+Replace the web command, repository-relative `cwd`, readiness path, AVD name and package with your own test
+setup. The ready URL must return HTTP 2xx/3xx on the configured loopback origin. The even emulator port in
+`serial` is passed to the emulator. The AVD must already exist and the configured package must already be
+installed; `team` waits for Android boot and checks the package before scheduling agents. Browser and Android
+agents then open the page and app with their existing live tools. No shell is used for startup commands.
+If the web server or emulator is already ready, the runner reuses it and does not stop it. It stops only its
+own processes when the run dashboard closes. `live:doctor` checks installed capabilities without launching
+the target; `team` performs the optional startup.
 
 ## Run
 
@@ -187,7 +231,7 @@ npm run capture:demo
 
 - This release is a public technical preview for developers and QA teams, not a hosted SaaS product.
 - Real runs require the user's own active Codex and Claude subscription sessions.
-- The runner does not start, seed or deploy the target application; the user supplies an isolated local or staging target.
+- The runner can start an explicitly configured local server and AVD. It does not build, install, seed or deploy the target application; the user supplies the start command and an installed Android package.
 - Live browser and Android checks are opt-in. A configured capability is not reported as an executed test unless an operation actually ran.
 - GitHub Actions verifies code and the synthetic Chromium dashboard smoke test, but cannot verify private subscription sessions.
 - The synthetic dashboard demo is labeled as a demo; its sample messages and evidence do not prove any agent or UI test ran.

@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { chromium } from 'playwright';
 import { runProcess } from './core.mjs';
+import { TargetStartup } from './target-startup.mjs';
 
 const empty = { type: 'object', properties: {}, additionalProperties: false };
 const rawLiveTools = [
@@ -108,6 +109,7 @@ export class LiveQaRuntime {
     this.operations = [];
     this.sequence = 0;
     this.onOperation = onOperation;
+    this.startup = null;
   }
   capabilities() {
     const android = Boolean(this.config.android?.enabled);
@@ -121,7 +123,13 @@ export class LiveQaRuntime {
     return new Map(this.operations.filter(item => item.agentId === agentId).map(item => [item.id, item.verification ?? null]));
   }
   summary() {
-    return { capabilities: this.capabilities(), operations: this.operations.map(item => ({ ...item })) };
+    return { capabilities: this.capabilities(), startup: this.startup?.status ?? null,
+      operations: this.operations.map(item => ({ ...item })) };
+  }
+  async startTargets(repo, { signal } = {}) {
+    if (this.startup) throw new Error('Target startup already attempted.');
+    this.startup = new TargetStartup({ live: this.config }, repo, { execute: this.execute });
+    return this.startup.start(signal);
   }
   async doctor() {
     const result = {
@@ -391,5 +399,6 @@ export class LiveQaRuntime {
     this.pages.clear();
     if (this.browser) await this.browser.close().catch(() => {});
     this.browser = null;
+    if (this.startup) await this.startup.close();
   }
 }

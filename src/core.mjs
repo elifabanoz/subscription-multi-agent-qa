@@ -21,6 +21,14 @@ export const schema = {
 };
 
 export function validateConfig(config) {
+  const startupTimeout = (value, label) => {
+    if (value !== undefined && (!Number.isInteger(value) || value < 1000 || value > 300000))
+      throw new Error(`${label}.timeoutMs must be 1000..300000.`);
+  };
+  const launchCommand = (value, label) => {
+    if (typeof value !== 'string' || !value.trim() || value.length > 500 || value.includes('\0'))
+      throw new Error(`${label}.command must be a nonempty executable name or path.`);
+  };
   if (!Number.isInteger(config.maxParallel) || config.maxParallel < 1 || config.maxParallel > 4)
     throw new Error('maxParallel must be an integer between 1 and 4.');
   if (!Number.isInteger(config.timeoutMs) || config.timeoutMs < 1000 || config.timeoutMs > 3600000)
@@ -57,6 +65,24 @@ export function validateConfig(config) {
       if (parsed.origin !== origin || !['http:', 'https:'].includes(parsed.protocol)) throw new Error('Browser origins must be exact http(s) origins.');
     }
     if (!origins.includes(base.origin)) throw new Error('Browser base URL origin must be allowed.');
+    const start = config.live.browser.start;
+    if (start !== undefined) {
+      if (!start || typeof start !== 'object' || Array.isArray(start)) throw new Error('Invalid live.browser.start.');
+      if (!['localhost', '127.0.0.1', '[::1]'].includes(base.hostname))
+        throw new Error('Automatic browser target startup requires a loopback base URL.');
+      launchCommand(start.command, 'live.browser.start');
+      if (start.args !== undefined && (!Array.isArray(start.args) || start.args.length > 32 ||
+        start.args.some(arg => typeof arg !== 'string' || arg.length > 2000 || arg.includes('\0'))))
+        throw new Error('Invalid live.browser.start.args.');
+      if (start.cwd !== undefined && (typeof start.cwd !== 'string' || !start.cwd.trim() || start.cwd.includes('\0')))
+        throw new Error('Invalid live.browser.start.cwd.');
+      if (start.readyPath !== undefined && (typeof start.readyPath !== 'string' || !start.readyPath.startsWith('/') ||
+        new URL(start.readyPath, base).origin !== base.origin))
+        throw new Error('live.browser.start.readyPath must stay on the configured origin.');
+      startupTimeout(start.timeoutMs, 'live.browser.start');
+    }
+  } else if (config.live?.browser?.start !== undefined) {
+    throw new Error('Enable live.browser before configuring startup.');
   }
   if (config.live?.android?.enabled) {
     const android = config.live.android;
@@ -70,6 +96,21 @@ export function validateConfig(config) {
     if (android.adbCommand && (typeof android.adbCommand !== 'string' || !android.adbCommand.trim())) throw new Error('Invalid adb command.');
     if (android.allowScreenshots !== undefined && typeof android.allowScreenshots !== 'boolean')
       throw new Error('live.android.allowScreenshots must be a boolean.');
+    const emulator = android.emulator;
+    if (emulator !== undefined) {
+      if (!emulator || typeof emulator !== 'object' || Array.isArray(emulator) ||
+        typeof emulator.avd !== 'string' || !/^[a-zA-Z0-9_.-]{1,100}$/.test(emulator.avd))
+        throw new Error('live.android.emulator.avd must name an existing AVD.');
+      if (emulator.command !== undefined) launchCommand(emulator.command, 'live.android.emulator');
+      if (emulator.headless !== undefined && typeof emulator.headless !== 'boolean')
+        throw new Error('live.android.emulator.headless must be a boolean.');
+      startupTimeout(emulator.timeoutMs, 'live.android.emulator');
+      const port = /^emulator-(\d{4,5})$/.exec(android.serial ?? '')?.[1];
+      if (!port || Number(port) < 5554 || Number(port) > 5682 || Number(port) % 2)
+        throw new Error('Automatic emulator startup requires an even emulator port in live.android.serial.');
+    }
+  } else if (config.live?.android?.emulator !== undefined) {
+    throw new Error('Enable live.android before configuring emulator startup.');
   }
   return config;
 }

@@ -310,6 +310,16 @@ export async function teamAudit(config, repo, out, { signal, onRerun } = {}) {
     dashboard.update(record);
   };
   try {
+    const started = await runtime.startTargets(directory, { signal: runSignal });
+    if (started.browser !== 'manual') console.log(`[startup] Browser target ${started.browser}.`);
+    if (started.android !== 'manual') console.log(`[startup] Android emulator ${started.android}.`);
+    if (started.browser !== 'manual' || started.android !== 'manual') {
+      const liveReady = await runtime.doctor();
+      if (started.browser !== 'manual' && !liveReady.browser.ready)
+        throw new Error('Chromium is not ready after browser target startup.');
+      if (started.android !== 'manual' && !liveReady.android.ready)
+        throw new Error('ADB is not ready after Android emulator startup.');
+    }
     const outcome = await scheduleTeam(config, bus, async (task, context) => {
       const current = await doctor(config, runProcess, { signal: context.signal, activeSession: true });
       if (!current[task.provider].ready) return { state: 'failed', reason: 'SUBSCRIPTION_LOGIN_NOT_CONFIRMED' };

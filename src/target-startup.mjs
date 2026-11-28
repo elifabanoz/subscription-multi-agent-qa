@@ -1,0 +1,125 @@
+import { spawn } from 'node:child_process';
+import { realpath } from 'node:fs/promises';
+import { isAbsolute, relative, resolve, sep } from 'node:path';
+import { runProcess } from './core.mjs';
+
+const delay = ms => new Promise(resolveDelay => setTimeout(resolveDelay, ms));
+const inside = (root, path) => {
+  const rel = relative(root, path);
+  return rel === '' || (rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel));
+};
+
+export class TargetStartup {
+  constructor(config, repo, { execute = runProcess, launch = spawn, request = fetch } = {}) {
+    this.config = config.live ?? {};
+    this.repo = repo;
+    this.execute = execute;
+    this.launch = launch;
+    this.request = request;
+    this.owned = [];
+    this.status = { browser: 'manual', android: 'manual' };
+  }
+
+  async cwd(path = '.') {
+    const root = await realpath(this.repo);
+    if (isAbsolute(path)) throw new Error('Target startup cwd must be repository-relative.');
+    const target = await realpath(resolve(root, path));
+    if (!inside(root, target)) throw new Error('Target startup cwd must stay inside the selected repository.');
+    return target;
+  }
+
+  startProcess(command, args, cwd) {
+    const child = this.launch(command, args, { cwd, shell: false, detached: process.platform !== 'win32', stdio: 'ignore' });
+    child.startFailure = false;
+    child.on('error', () => { child.startFailure = true; });
+    this.owned.push(child);
+    return child;
+  }
+
+  async waitFor(check, child, timeoutMs, signal, label) {
+    const deadline = Date.now() + timeoutMs;
+    do {
+      if (signal?.aborted) throw new Error(`${label} startup cancelled.`);
+      if (child.startFailure || child.exitCode !== null || child.signalCode !== null)
+        throw new Error(`${label} process exited before it was ready.`);
+      try { if (await check()) return; } catch { /* Not ready yet. */ }
+      await delay(500);
+    } while (Date.now() < deadline);
+    throw new Error(`${label} did not become ready before timeout.`);
+  }
+
+  async browserReady(url) {
+    try {
+      const response = await this.request(url, { redirect: 'manual', signal: AbortSignal.timeout(2000) });
+      return response.status >= 200 && response.status < 400;
+    } catch { return false; }
+  }
+
+  async androidBooted() {
+    const android = this.config.android;
+    try {
+      const result = await this.execute(android.adbCommand ?? 'adb',
+        ['-s', android.serial, 'shell', 'getprop', 'sys.boot_completed'], { timeoutMs: 5000 });
+      return result.code === 0 && result.stdout.trim() === '1';
+    } catch { return false; }
+  }
+
+  async requireAndroidPackage() {
+    const android = this.config.android;
+    const result = await this.execute(android.adbCommand ?? 'adb',
+      ['-s', android.serial, 'shell', 'pm', 'path', android.package], { timeoutMs: 10000 });
+    if (result.code !== 0 || !result.stdout.includes('package:'))
+      throw new Error('Configured Android package is not installed on the selected emulator.');
+  }
+
+  async start(signal) {
+    try {
+      const browser = this.config.browser;
+      if (browser?.enabled && browser.start) {
+        const settings = browser.start;
+        const url = new URL(settings.readyPath ?? new URL(browser.baseUrl).pathname, browser.baseUrl);
+        if (await this.browserReady(url)) this.status.browser = 'reused';
+        else {
+          const child = this.startProcess(settings.command, settings.args ?? [], await this.cwd(settings.cwd));
+          await this.waitFor(() => this.browserReady(url), child, settings.timeoutMs ?? 120000, signal, 'Browser target');
+          this.status.browser = 'started';
+        }
+      }
+      const android = this.config.android;
+      if (android?.enabled && android.emulator) {
+        if (await this.androidBooted()) this.status.android = 'reused';
+        else {
+          const settings = android.emulator;
+          const port = android.serial.slice('emulator-'.length);
+          const args = ['-avd', settings.avd, '-port', port, '-no-snapshot-save'];
+          if (settings.headless) args.push('-no-window');
+          const child = this.startProcess(settings.command ?? 'emulator', args, await this.cwd());
+          await this.waitFor(() => this.androidBooted(), child, settings.timeoutMs ?? 180000, signal, 'Android emulator');
+          this.status.android = 'started';
+        }
+        await this.requireAndroidPackage();
+      }
+      return { ...this.status };
+    } catch (error) {
+      await this.close();
+      throw error;
+    }
+  }
+
+  async close() {
+    for (const child of this.owned.reverse()) {
+      if (!child.pid) continue;
+      const stop = signal => {
+        try {
+          if (process.platform === 'win32') child.kill(signal);
+          else process.kill(-child.pid, signal);
+        } catch { /* Already stopped. */ }
+      };
+      stop('SIGTERM');
+      if (child.exitCode === null && child.signalCode === null)
+        await Promise.race([new Promise(resolveExit => child.once('close', resolveExit)), delay(3000)]);
+      if (child.exitCode === null && child.signalCode === null) stop('SIGKILL');
+    }
+    this.owned = [];
+  }
+}

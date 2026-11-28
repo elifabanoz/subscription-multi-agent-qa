@@ -52,6 +52,18 @@ test('live config restricts browser origins and Android identifiers', () => {
   assert.throws(() => validateConfig(activityConfig), /activity/i);
   const screenshotConfig = structuredClone(baseConfig); screenshotConfig.live.android.allowScreenshots = 'yes';
   assert.throws(() => validateConfig(screenshotConfig), /allowScreenshots/i);
+  const startup = structuredClone(baseConfig);
+  startup.live.browser.start = { command: 'npm', args: ['run', 'dev'], cwd: 'web', readyPath: '/health' };
+  startup.live.android.emulator = { avd: 'QA_Pixel', headless: true };
+  assert.doesNotThrow(() => validateConfig(startup));
+  startup.live.browser.baseUrl = 'https://example.com'; startup.live.browser.allowedOrigins = ['https://example.com'];
+  assert.throws(() => validateConfig(startup), /loopback/i);
+  startup.live.browser.baseUrl = baseConfig.live.browser.baseUrl;
+  startup.live.browser.allowedOrigins = baseConfig.live.browser.allowedOrigins;
+  startup.live.browser.start.readyPath = '//example.com/health';
+  assert.throws(() => validateConfig(startup), /readyPath/i);
+  startup.live.browser.start.readyPath = '/health'; startup.live.android.serial = 'emulator-5555';
+  assert.throws(() => validateConfig(startup), /even emulator port/i);
 });
 
 test('browser and Android tools produce agent-bound evidence', async t => {

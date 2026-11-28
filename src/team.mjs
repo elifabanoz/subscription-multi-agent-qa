@@ -161,6 +161,7 @@ export async function scheduleTeam(config, bus, execute, { onChange = async () =
             block(state, 'TURN_BUDGET_EXHAUSTED'); continue;
           }
           if (active.size >= config.maxParallel || busy.has(task.provider)) continue;
+          const phase = state.initialComplete ? 'follow-up' : (depsReady ? 'primary' : 'respond-only');
           state.state = 'running'; state.turns++; totalTurns++; busy.add(task.provider);
           const readsBefore = bus.mailboxReads.get(task.id) ?? 0;
           bus.log('turn.started', { agentId: task.id, provider: task.provider, turn: state.turns });
@@ -174,12 +175,19 @@ export async function scheduleTeam(config, bus, execute, { onChange = async () =
             try {
               const outcome = await execute(task, context);
               if (outcome.state !== 'completed') {
-                state.state = 'failed'; state.reason = outcome.reason ?? 'CLI_FAILED';
-                if (outcome.diagnostic) state.diagnostic = outcome.diagnostic;
-                if (shouldStopProvider(state.reason)) stopped.set(task.provider, { agentId: task.id, reason: state.reason });
+                const reason = outcome.reason ?? 'CLI_FAILED';
+                if (state.initialComplete) {
+                  block(state, reason);
+                  if (outcome.diagnostic) state.followUpDiagnostic = outcome.diagnostic;
+                } else {
+                  state.state = 'failed'; state.reason = reason;
+                  if (outcome.diagnostic) state.diagnostic = outcome.diagnostic;
+                }
+                if (shouldStopProvider(reason)) stopped.set(task.provider, { agentId: task.id, reason });
               } else if ((bus.mailboxReads.get(task.id) ?? 0) <= readsBefore) {
-                state.state = 'failed'; state.reason = 'MCP_MAILBOX_NOT_USED';
-                stopped.set(task.provider, { agentId: task.id, reason: state.reason });
+                if (state.initialComplete) block(state, 'MCP_MAILBOX_NOT_USED');
+                else { state.state = 'failed'; state.reason = 'MCP_MAILBOX_NOT_USED'; }
+                stopped.set(task.provider, { agentId: task.id, reason: 'MCP_MAILBOX_NOT_USED' });
               } else {
                 const result = outcome.result;
                 if (!['done', 'waiting'].includes(result?.decision)) throw new Error('Invalid decision');
@@ -191,7 +199,7 @@ export async function scheduleTeam(config, bus, execute, { onChange = async () =
                 if (result.decision === 'waiting' && !waiting && bus.pending(task.id).length === 0 && !depsReady && !state.initialComplete) {
                   state.state = 'pending';
                 } else if (result.decision === 'waiting' && !waiting && bus.pending(task.id).length === 0) {
-                  state.state = 'blocked'; state.reason = 'WAIT_WITHOUT_PENDING_REQUEST';
+                  block(state, 'WAIT_WITHOUT_PENDING_REQUEST');
                 } else {
                   if (result.decision === 'done' && depsReady) state.initialComplete = true;
                   state.state = waiting ? 'waiting' : (state.initialComplete ? 'completed' : 'pending');
@@ -200,15 +208,19 @@ export async function scheduleTeam(config, bus, execute, { onChange = async () =
                 }
               }
             } catch {
-              state.state = 'failed'; state.reason = 'EXECUTION_ERROR';
-              stopped.set(task.provider, { agentId: task.id, reason: state.reason });
+              if (state.initialComplete) block(state, 'EXECUTION_ERROR');
+              else { state.state = 'failed'; state.reason = 'EXECUTION_ERROR'; }
+              stopped.set(task.provider, { agentId: task.id, reason: 'EXECUTION_ERROR' });
             }
             finally {
               busy.delete(task.provider);
-              state.history.push({ turn: state.turns, phase: depsReady ? 'primary' : 'respond-only', state: state.state,
-                reason: state.reason ?? null, diagnostic: state.diagnostic ?? null, result: state.result ?? null });
+              state.history.push({ turn: state.turns, phase, state: state.state,
+                reason: phase === 'follow-up' ? state.followUpReason ?? null : state.reason ?? null,
+                diagnostic: phase === 'follow-up' ? state.followUpDiagnostic ?? null : state.diagnostic ?? null,
+                result: state.result ?? null });
               bus.log('turn.finished', { agentId: task.id, state: state.state, turn: state.turns,
-                reason: state.reason ?? null, diagnostic: state.diagnostic ?? null });
+                reason: phase === 'follow-up' ? state.followUpReason ?? null : state.reason ?? null,
+                diagnostic: phase === 'follow-up' ? state.followUpDiagnostic ?? null : state.diagnostic ?? null });
             }
             return { kind: 'finished', id: task.id };
           })();

@@ -427,6 +427,34 @@ test('follow-up budget exhaustion never demotes completed work or blocks depende
   assert.equal(bus.pending('inventory').length, 1);
 });
 
+test('a failed follow-up preserves completed primary work and reports the gap separately', async () => {
+  const items = [task('inventory', 'codex'), task('reviewer', 'claude')];
+  const bus = new MessageBus(items);
+  let inventoryFinished;
+  const ready = new Promise(resolve => { inventoryFinished = resolve; });
+  const outcome = await scheduleTeam(config(items), bus, async (agent, context) => {
+    handleInbox(bus, agent.id);
+    if (agent.id === 'inventory') {
+      if (context.previous) return { state: 'failed', reason: 'CLI_NONZERO_EXIT',
+        diagnostic: { exitCode: 1 } };
+      inventoryFinished();
+    } else {
+      await ready;
+      bus.call('reviewer', 'send_message', { to: 'inventory', kind: 'finding', scenarioId: 'scope',
+        body: 'Review completed; one follow-up.', key: 'late-finding' });
+    }
+    return done();
+  });
+  assert.equal(outcome.states.inventory.state, 'completed');
+  assert.equal(outcome.states.inventory.initialComplete, true);
+  assert.equal(outcome.states.inventory.result.summary, 'Fixture');
+  assert.equal(outcome.states.inventory.followUpState, 'blocked');
+  assert.equal(outcome.states.inventory.followUpReason, 'CLI_NONZERO_EXIT');
+  assert.equal(outcome.states.inventory.followUpDiagnostic.exitCode, 1);
+  assert.deepEqual(outcome.states.inventory.history.map(turn => turn.phase), ['primary', 'follow-up']);
+  assert.equal(outcome.states['reviewer'].state, 'completed');
+});
+
 test('an agent that never reads MCP inbox fails and stops its provider queue', async () => {
   const c = config([tasks[0], task('teacher', 'codex'), tasks[1]]);
   const bus = new MessageBus(c.tasks);

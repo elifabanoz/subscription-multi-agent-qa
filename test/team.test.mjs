@@ -309,6 +309,30 @@ test('idle responder wakes before sender finishes, even when its primary task de
   assert.ok(Object.values(outcome.states).every(s => s.state === 'completed'));
 });
 
+test('early findings wait for reviewer prerequisites without consuming a respond-only turn', async () => {
+  const items = [task('inventory', 'codex'), task('frontend', 'claude'),
+    task('reviewer', 'codex', ['inventory', 'frontend'])];
+  const c = config(items, { maxTurnsPerAgent: 1 });
+  const bus = new MessageBus(items); const order = [];
+  let releaseFrontend;
+  const findingSent = new Promise(resolve => { releaseFrontend = resolve; });
+  const outcome = await scheduleTeam(c, bus, async (agent, context) => {
+    handleInbox(bus, agent.id);
+    order.push(`${agent.id}:${context.initialWorkAllowed}`);
+    if (agent.id === 'inventory') {
+      bus.call('inventory', 'send_message', { to: 'reviewer', kind: 'finding', scenarioId: 'scope',
+        body: 'Inspect this during primary review.', key: 'early-finding' });
+      releaseFrontend();
+    }
+    if (agent.id === 'frontend') await findingSent;
+    return done();
+  });
+  assert.deepEqual(order, ['inventory:true', 'frontend:true', 'reviewer:true']);
+  assert.equal(outcome.states.reviewer.turns, 1);
+  assert.equal(outcome.states.reviewer.state, 'completed');
+  assert.equal(bus.pending('reviewer').length, 0);
+});
+
 test('waiting yields a single provider slot and completed agents wake for follow-ups', async () => {
   const c = config([task('student', 'codex'), task('parent', 'codex')]);
   const bus = new MessageBus(c.tasks); const calls = [];

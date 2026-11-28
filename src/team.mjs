@@ -144,10 +144,14 @@ export async function scheduleTeam(config, bus, execute, { onChange = async () =
           const inbox = bus.pending(task.id);
           const depsReady = task.dependsOn.every(id => states[id].state === 'completed');
           const depsFailed = task.dependsOn.some(id => ['failed', 'blocked'].includes(states[id].state));
-          const runnable = inbox.length > 0 || (!state.initialComplete && depsReady && state.state !== 'waiting');
+          // Questions can unblock a teammate before primary work is ready. Findings can wait
+          // for that work; waking for each early finding wastes the reviewer's turn budget.
+          const actionableInbox = depsReady || inbox.some(message => ['question', 'task'].includes(message.kind));
+          const runnable = (inbox.length > 0 && actionableInbox) ||
+            (!state.initialComplete && depsReady && state.state !== 'waiting');
           const unfinished = !state.initialComplete || inbox.length > 0 || bus.outstanding(task.id).length > 0;
           if (!unfinished) continue;
-          if (stopReason || stopped.has(task.provider) || (!inbox.length && depsFailed)) {
+          if (stopReason || stopped.has(task.provider) || (!actionableInbox && depsFailed)) {
             block(state, stopReason ?? (stopped.has(task.provider) ? 'PROVIDER_UNAVAILABLE' : 'DEPENDENCY_UNAVAILABLE'),
               stopped.get(task.provider) ?? null);
             continue;

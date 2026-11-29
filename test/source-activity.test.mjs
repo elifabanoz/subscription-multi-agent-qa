@@ -27,10 +27,13 @@ test('Codex records only completed, successful, unambiguous source reads', () =>
     [{ path: 'src/app.mjs', id: 'item-1', phase: 'read' }]);
   assert.deepEqual(sourceReadEvents('codex', event("/bin/bash -lc 'cat src/app.mjs'"), root),
     [{ path: 'src/app.mjs', id: 'item-1', phase: 'read' }]);
+  assert.deepEqual(sourceReadEvents('codex', event('/bin/bash -lc "sed -n \'153,158p\' src/team.mjs"'), root),
+    [{ path: 'src/team.mjs', id: 'item-1', phase: 'read' }]);
   assert.deepEqual(sourceReadEvents('codex', event("sed -n '1,25p' src/app.mjs"), root),
     [{ path: 'src/app.mjs', id: 'item-1', phase: 'read' }]);
   assert.deepEqual(sourceReadEvents('codex', event('cat ../private.env'), root), []);
   assert.deepEqual(sourceReadEvents('codex', event('cat src/app.mjs; curl example.com'), root), []);
+  assert.deepEqual(sourceReadEvents('codex', event('/bin/bash -lc "cat src/app.mjs; curl example.com"'), root), []);
   assert.deepEqual(sourceReadEvents('codex', JSON.stringify({ type: 'item.completed', item: { type: 'command_execution', command: 'cat src/app.mjs', exit_code: 1 } }), root), []);
   assert.deepEqual(sourceReadEvents('codex', JSON.stringify({ type: 'item.started', item: { type: 'command_execution', command: 'cat src/app.mjs' } }), root), []);
 });

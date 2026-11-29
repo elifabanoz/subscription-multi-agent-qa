@@ -81,6 +81,21 @@ test('setup writes an ignored local config only once', async t => {
   assert.equal(discoveries, 2);
 });
 
+test('setup accepts an explicit AVD when several devices are available', async t => {
+  const configRoot = await mkdtemp(join(tmpdir(), 'subscription-qa-setup-avd-'));
+  t.after(() => rm(configRoot, { recursive: true, force: true }));
+  await writeFile(join(configRoot, 'qa.config.json'), JSON.stringify(base));
+  const target = { root: join(configRoot, 'public-target'), web: null,
+    apkPath: 'app/build/outputs/apk/debug/app-debug.apk', packageName: 'org.example.qa',
+    avds: ['QA_Pixel', 'Other_Pixel'], adbCommand: 'adb', emulatorCommand: 'emulator', aaptCommand: 'aapt' };
+  const options = { configRoot, discover: async () => target, output: () => {} };
+  const selected = await setupTarget(['--repo', target.root, '--out', 'qa.selected.local.json', '--yes', '--avd', 'QA_Pixel'], options);
+  assert.equal(selected.config.live.android.enabled, true);
+  assert.equal(selected.config.live.android.emulator.avd, 'QA_Pixel');
+  await assert.rejects(() => setupTarget(['--repo', target.root, '--out', 'qa.invalid.local.json', '--yes', '--avd', 'Missing'], options),
+    /detected AVD/i);
+});
+
 test('debug APK build requires an explicit flag and a project Gradle wrapper', async t => {
   const repo = await mkdtemp(join(tmpdir(), 'subscription-qa-build-'));
   t.after(() => rm(repo, { recursive: true, force: true }));

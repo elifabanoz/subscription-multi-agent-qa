@@ -124,8 +124,8 @@ export async function setupTarget(args = process.argv.slice(2),
   const options = {};
   for (let i = 0; i < args.length; i++) {
     if (args[i] === '--yes' || args[i] === '--build-apk') { options[args[i].slice(2)] = true; continue; }
-    if (!['--repo', '--out'].includes(args[i]) || !args[i + 1])
-      throw new Error('Use --repo PATH, optional --out qa.name.local.json, --yes, or --build-apk.');
+    if (!['--repo', '--out', '--avd'].includes(args[i]) || !args[i + 1])
+      throw new Error('Use --repo PATH, optional --out qa.name.local.json, --avd NAME, --yes, or --build-apk.');
     options[args[i].slice(2)] = args[++i];
   }
   const rl = ask || options.yes ? null : createInterface({ input: process.stdin, output: process.stdout });
@@ -146,7 +146,10 @@ export async function setupTarget(args = process.argv.slice(2),
       const answer = (await question(`Local web URL [http://127.0.0.1:${target.web.port}/; - disables]: `)).trim();
       if (answer !== '-') webUrl = answer || `http://127.0.0.1:${target.web.port}/`;
     } else output('No common web start script found; web live mode stays disabled.');
-    if (target.apkPath && target.packageName && target.avds.length && (!options.yes || target.avds.length === 1)) {
+    if (options.avd) {
+      avd = options.avd;
+      output(`Selected Android AVD: ${avd}`);
+    } else if (target.apkPath && target.packageName && target.avds.length && (!options.yes || target.avds.length === 1)) {
       output(`Found APK: ${target.apkPath} (${target.packageName}); AVDs: ${target.avds.join(', ')}`);
       const answer = (await question(`Android AVD [${target.avds[0]}; - disables]: `)).trim();
       if (answer !== '-') avd = answer || target.avds[0];

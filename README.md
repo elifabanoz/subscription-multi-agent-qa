@@ -99,7 +99,8 @@ refuses to overwrite an existing file; use `--out qa.myproject.local.json` for a
 generated file before running agents. For custom start commands, readiness paths, nonstandard APK locations,
 or other build systems, edit that file using the settings below. Android requires an existing APK and AVD.
 Add `--yes` to accept detected defaults without prompts. If multiple AVDs exist, that mode leaves Android
-disabled so it cannot silently choose the wrong device.
+disabled so it cannot silently choose the wrong device. Pass `--avd NAME` to select a detected AVD explicitly;
+for example, `--yes --avd QA_Pixel` completes unattended setup when several AVDs are installed.
 Add `--build-apk` to explicitly run the target project's `gradlew assembleDebug --no-daemon` when no APK exists.
 This executes that project's build code and supports only the standard debug APK output location; inspect the
 target project first. It never builds without this flag, and an AVD must still already exist.

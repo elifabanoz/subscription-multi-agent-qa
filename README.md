@@ -1,13 +1,35 @@
 # Subscription Multi-Agent QA
 
-A local multi-agent QA runner that coordinates the official Codex CLI and Claude Code CLI for source,
-browser and Android emulator/device testing.
-Each user signs in with their own ChatGPT/Codex and Claude subscription. The project does not accept,
-store or proxy OpenAI/Anthropic API keys.
+A local QA runner that coordinates Codex and Claude agents to review source code and, when enabled, test a
+real Chromium browser and Android emulator. It shows what each agent checked, links live pass/fail claims to
+recorded evidence, and keeps untested work visible in the report. Bring your own ChatGPT/Codex and Claude
+subscriptions; the runner does not accept or proxy provider API keys.
 
-![Synthetic Subscription QA dashboard preview](docs/assets/dashboard-preview.png)
+**Public technical preview.** This is a developer tool, not a hosted QA service.
 
-> **Public technical preview.** The image above uses synthetic data and does not imply that a live target passed QA.
+## See a recorded real run
+
+[![Completed six-agent fixture run in the QA dashboard](docs/assets/real-fixture-preview.png)](docs/assets/real-fixture-run.mp4)
+
+[Watch the 38-second recording](docs/assets/real-fixture-run.mp4) of an archived, completed run. Six agents
+finished on commit `0d61105`; the runner started a local web fixture and Android emulator, installed a
+disposable test APK, and recorded 18 live tool operations. Six assertions produced passing live evidence;
+the agent report contains five passed checks and **11 checks explicitly marked not tested**. This recording
+shows the actual saved dashboard, not a simulated conversation. The targets are fixtures, so it demonstrates
+the runner's plumbing and evidence handling, not QA coverage of a production app. Screenshots were disabled
+for this run.
+
+## Try the dashboard
+
+```bash
+git clone https://github.com/elifabanoz/subscription-multi-agent-qa.git
+cd subscription-multi-agent-qa
+npm ci
+npm run demo
+```
+
+Open the printed local URL. **This interactive preview is synthetic:** it needs no subscriptions and runs no
+agents or UI tests. For a real run, follow [Install](#install), [Configure](#configure), and [Run](#run).
 
 ## What it does
 
@@ -74,16 +96,6 @@ On native Windows, use `npm ci`, `npm run setup:browser`, then `node src/cli.mjs
 with `node src/cli.mjs team --repo C:/path/to/project --config qa.local.json`; PowerShell/npm versions differ
 in how they forward arguments after `npm run ... --`. The Windows runner stops timed-out process trees with
 `taskkill /T /F`, and npm target scripts launch through Node without an extra shell.
-
-## Try the dashboard without subscriptions
-
-```bash
-npm ci
-npm run demo
-```
-
-Open the printed `127.0.0.1` URL to explore a synthetic team run. This demo does not start Codex, Claude,
-Chromium, ADB or a target application, and it consumes no subscription allowance. Press `Ctrl+C` to stop it.
 
 ## Configure
 

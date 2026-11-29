@@ -287,7 +287,7 @@ export class RunDashboard {
   async listen() {
     const prefix = `/${this.token}`;
     this.server = createServer(async (request, response) => {
-      this.securityHeaders(response);if(!request.url?.startsWith(prefix)){response.writeHead(404);response.end('Not found');return}
+      this.securityHeaders(response);if(request.headers.host!==`127.0.0.1:${this.server.address().port}`||!request.url?.startsWith(`${prefix}/`)){response.writeHead(404);response.end('Not found');return}
       if(request.method==='POST'&&request.url===`${prefix}/stop`&&this.onStop&&!this.snapshot.finishedAt){this.onStop();response.writeHead(202);response.end('Stopping');return}
       if(request.method==='POST'&&request.url===`${prefix}/rerun`&&this.onRerun&&this.snapshot.finishedAt&&!this.completionActionRequested){this.completionActionRequested=true;response.writeHead(202);response.end('Starting');queueMicrotask(()=>this.onRerun());return}
       if(request.method==='POST'&&request.url===`${prefix}/close`&&this.onClose&&this.snapshot.finishedAt&&!this.completionActionRequested){this.completionActionRequested=true;response.writeHead(202);response.end('Closing');queueMicrotask(()=>this.onClose());return}

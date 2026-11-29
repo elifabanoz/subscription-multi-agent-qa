@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, readFile, mkdir, writeFile } from 'node:fs/promises';
+import { request as httpRequest } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { RunDashboard, dashboardSnapshot } from '../src/dashboard.mjs';
@@ -162,6 +163,16 @@ test('dashboard is loopback-only, token-scoped and writes a safe static archive'
   assert.equal(stateJson.messageBudget.label, '1 message · 2/20 budget · 1 reply reserved · 20 sends/agent');
   const denied = await fetch(new URL('/wrong/state', url));
   assert.equal(denied.status, 404);
+  assert.equal((await fetch(new URL(`/${dashboard.token}suffix/state`, url))).status, 404);
+  const wrongHostStatus = await new Promise((resolveStatus, rejectStatus) => {
+    const request = httpRequest(new URL('state', url), { headers: { Host: 'example.com' } }, response => {
+      response.resume();
+      resolveStatus(response.statusCode);
+    });
+    request.once('error', rejectStatus);
+    request.end();
+  });
+  assert.equal(wrongHostStatus, 404);
 
   dashboard.update({ ...record, totalTurns: 3 });
   const updated = await (await fetch(new URL('state', url))).json();

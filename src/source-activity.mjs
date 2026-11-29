@@ -1,9 +1,34 @@
-import { isAbsolute, relative, resolve, sep } from 'node:path';
+import { realpathSync } from 'node:fs';
+import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
+
+function outside(root, file) {
+  const path = relative(root, file);
+  return path === '..' || path.startsWith('..' + sep) || isAbsolute(path);
+}
 
 function safeRelative(root, file) {
   if (typeof file !== 'string' || file.length > 1024 || file.includes('\0')) return null;
-  const path = relative(root, resolve(root, file));
-  if (!path || path === '..' || path.startsWith('..' + sep) || isAbsolute(path)) return null;
+  const rootPath = resolve(root);
+  const filePath = resolve(rootPath, file);
+  const path = relative(rootPath, filePath);
+  if (!path || outside(rootPath, filePath)) return null;
+  let canonicalRoot;
+  try { canonicalRoot = realpathSync(rootPath); }
+  catch (error) { if (error.code !== 'ENOENT') return null; }
+  if (canonicalRoot) {
+    let probe = filePath;
+    for (;;) {
+      try {
+        if (outside(canonicalRoot, realpathSync(probe))) return null;
+        break;
+      } catch (error) {
+        if (error.code !== 'ENOENT') return null;
+        const parent = dirname(probe);
+        if (parent === probe) return null;
+        probe = parent;
+      }
+    }
+  }
   return path.split(sep).join('/');
 }
 

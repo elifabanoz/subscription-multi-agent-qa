@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdtemp, mkdir, rm, symlink, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { sourceReadEvents, sourceReadResults } from '../src/source-activity.mjs';
 
@@ -31,4 +33,24 @@ test('Codex records only completed, successful, unambiguous source reads', () =>
   assert.deepEqual(sourceReadEvents('codex', event('cat src/app.mjs; curl example.com'), root), []);
   assert.deepEqual(sourceReadEvents('codex', JSON.stringify({ type: 'item.completed', item: { type: 'command_execution', command: 'cat src/app.mjs', exit_code: 1 } }), root), []);
   assert.deepEqual(sourceReadEvents('codex', JSON.stringify({ type: 'item.started', item: { type: 'command_execution', command: 'cat src/app.mjs' } }), root), []);
+});
+
+test('source paths reject a link escaping the target root, including a missing leaf', async t => {
+  const parent = await mkdtemp(join(tmpdir(), 'subscription-qa-source-link-'));
+  t.after(() => rm(parent, { recursive: true, force: true }));
+  const targetRoot = join(parent, 'target');
+  const outside = join(parent, 'outside');
+  await mkdir(targetRoot);
+  await mkdir(outside);
+  await writeFile(join(outside, 'secret.txt'), 'private');
+  try { await symlink(outside, join(targetRoot, 'linked'), process.platform === 'win32' ? 'junction' : 'dir'); }
+  catch (error) {
+    if (['EPERM', 'EACCES'].includes(error.code)) return t.skip('Link creation unavailable on this host');
+    throw error;
+  }
+  const event = file_path => JSON.stringify({ type: 'assistant', message: { content: [
+    { type: 'tool_use', name: 'Read', id: 'read-linked', input: { file_path } }
+  ] } });
+  assert.deepEqual(sourceReadEvents('claude', event(join(targetRoot, 'linked', 'secret.txt')), targetRoot), []);
+  assert.deepEqual(sourceReadEvents('claude', event(join(targetRoot, 'linked', 'missing.txt')), targetRoot), []);
 });

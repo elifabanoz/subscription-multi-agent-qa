@@ -23,7 +23,7 @@ shows the actual saved dashboard, not a simulated conversation. The targets are 
 the runner's plumbing and evidence handling, not QA coverage of a production app. Screenshots were disabled
 for this run.
 
-## Run QA on your own web app
+## Quickstart: run QA on your own web app
 
 Use a local copy of an npm web project with a `dev`, `start`, or `serve` script. These commands work in a
 Windows PowerShell, Linux, or WSL2 terminal with Node.js 22+ and Git installed. Install the official
@@ -38,28 +38,32 @@ npm ci
 npm run setup:browser
 codex login
 claude auth login
-node src/cli.mjs doctor
-node scripts/setup-target.mjs --repo /absolute/path/to/your-web-project --web-only --yes
+npm run quickstart -- --repo /absolute/path/to/your-web-project
 ```
 
-Review the generated, Git-ignored `qa.local.json`: it shows the detected npm start script, local URL, enabled
-browser access, proposed agents, dependencies and parallel limits. Setup scans filenames without running the
-target or sending its code to a provider. It includes roles for detected web, Android, API, data and CI surfaces;
-the first real inventory agent then examines the code. During the run, agents can request a new specialist for
-a distinct finding. The coordinator validates the request, adds it to the task board and makes cross-review wait
-for it or revisit its result. You can also edit tasks in the local config before starting. Install the target project's own dependencies
-first. Then run:
+Install the target project's own dependencies first. `quickstart` creates an ignored local config, checks both
+subscription sessions, starts the detected local web script and opens the QA dashboard. **This command runs
+agents and consumes your own subscription allowance.** It defaults to web-only; Android cannot start by
+accident. To inspect the generated config before using subscriptions, append `--prepare`. For Android, use
+`--android --avd YOUR_AVD`; the target needs a debug APK and installed Android tools. Add `--build-apk` only
+if you explicitly want the target project's Gradle wrapper to build a debug APK. On Windows PowerShell, if npm
+does not forward flags, run `node scripts/quickstart.mjs --repo C:/path/to/project` instead. The target must be
+the root of a local Git checkout. Run only on an isolated project with test accounts.
+
+For manual setup and control, generate `qa.local.json` without running agents:
 
 ```bash
+node scripts/setup-target.mjs --repo /absolute/path/to/your-web-project --web-only --yes
 node src/cli.mjs team --repo /absolute/path/to/your-web-project --config qa.local.json
 ```
 
 The setup command only writes configuration; `team` starts the configured local server, opens Chromium, and
 prints a local dashboard URL. The report is saved under `runs/<id>/report.json`. A report can contain
 `not_tested` checks even when other checks passed; the CLI uses exit code 2 when the report needs attention.
-`--web-only` leaves Android disabled even if an APK and emulator are present. To add Android later, create a
-separate config with `--out qa.android.local.json` and omit `--web-only`; Android requires an APK and an AVD.
-Use an isolated local project and test accounts. A real run consumes your own subscription allowance.
+Setup scans filenames without running the target or sending its code to a provider. It proposes roles for
+detected web, Android, API, data and CI surfaces; the first real inventory agent examines the code. During a
+run, agents can request a new specialist for a distinct finding. The coordinator validates the request and
+updates cross-review. Edit tasks and parallel limits in the local config for a more specific review.
 
 ## Try the dashboard
 
@@ -103,7 +107,10 @@ This is not a penetration-testing tool.
 - Linux, WSL2, or Windows for source and Chromium QA. Android startup, APK installation and UI text assertions
   have been exercised on WSL2 and native Windows test AVDs. The optional Gradle debug build has been exercised
   on both WSL2 and native Windows with an open-source Android sample. AVD health still depends on the host:
-  a System UI crash or unresponsive emulator makes UI assertions fail. Automatically launched emulators
+  a System UI crash or unresponsive emulator makes UI checks unavailable. The readiness check reports a
+  blocking system error dialog before agents start; an error dialog appearing later stops the affected
+  assertion without recording a false application failure. Close the dialog or restart the emulator and rerun.
+  Automatically launched emulators
   cold boot without loading or saving snapshots for repeatable UI checks; startup may take longer. On a
   memory-constrained host, a cold boot or `maxParallel: 1` cannot guarantee a healthy System UI. Android
   actions require the target's current window to be in front; a background app record does not authorize
@@ -287,10 +294,10 @@ npm run team -- --repo /absolute/path/to/your-project --config qa.local.json
 `team` prints a random, token-scoped `127.0.0.1` dashboard URL. Open it while the run is active to watch each
 agent's assignment and state, turn start/finish events, inbox checks, explicit agent-to-agent messages and
 browser/Android evidence in an English, chat-style workspace. It does not expose hidden model reasoning.
-The Activity pane also shows source files when Claude reports a Read request and result, or Codex reports a
-successful, unambiguous `cat`/`sed` file read. Only repo-relative paths are shown; file contents are not added
-to the activity feed. Other provider search/read patterns may not appear there, so the feed is not a complete
-file-access log. Reported check citations remain visible in each agent's work notes.
+The Activity pane distinguishes confirmed source reads from source paths cited in an agent's result. Claude
+Read tool results and successful, unambiguous Codex `cat`/`sed`/`nl -ba` reads can be confirmed; a citation
+alone is labelled as such. Only repo-relative paths are shown, not file contents. Other provider search/read
+patterns may not appear there, so the feed is not a complete file-access log.
 Search and filter by agent, open recorded screenshots, and stop an active run from the dashboard. On a phone,
 Chat, Agents, Activity and Evidence are separate tabs. The connection label indicates only dashboard connectivity;
 the agent list and provenance chips show whether work or live UI checks actually ran.

@@ -148,11 +148,20 @@ export class LiveQaRuntime {
       try {
         const output = await this.adb(['devices', '-l'], 20000, { useSerial: false });
         const serial = this.config.android.serial;
-        const ready = output.split(/\r?\n/).some(line => {
+        let ready = output.split(/\r?\n/).some(line => {
           const [device, state] = line.trim().split(/\s+/);
           return state === 'device' && (!serial || device === serial);
         });
-        result.android = { enabled: true, ready, reason: ready ? 'ANDROID_DEVICE_READY' : 'ANDROID_DEVICE_NOT_READY' };
+        let reason = ready ? 'ANDROID_DEVICE_READY' : 'ANDROID_DEVICE_NOT_READY';
+        if (ready) {
+          try { await this.androidUiXml(); }
+          catch (error) {
+            ready = false;
+            reason = error.message.startsWith('ANDROID_SYSTEM_DIALOG_BLOCKING')
+              ? 'ANDROID_SYSTEM_DIALOG_BLOCKING' : 'ANDROID_UI_NOT_READY';
+          }
+        }
+        result.android = { enabled: true, ready, reason };
       } catch { result.android = { enabled: true, ready: false, reason: 'ADB_NOT_READY' }; }
     }
     return result;
@@ -212,7 +221,12 @@ export class LiveQaRuntime {
       try {
         const result = await this.adb(['shell', 'uiautomator', 'dump', remote], 20000, { includeStderr: true });
         const transient = /could not get idle state|null root node returned/i.exec(result)?.[0];
-        if (!transient) return await this.adb(['shell', 'cat', remote]);
+        if (!transient) {
+          const xml = await this.adb(['shell', 'cat', remote]);
+          if (/\bpackage="android"/.test(xml) && /\bresource-id="android:id\/aerr_(?:close|wait)"/.test(xml))
+            throw new Error('ANDROID_SYSTEM_DIALOG_BLOCKING: The emulator shows a system error dialog. Close the dialog or restart the emulator before rerunning; no app assertion was recorded.');
+          return xml;
+        }
         if (attempt === 2) throw new Error(/idle/i.test(transient) ? 'ANDROID_UI_NOT_IDLE' : 'ANDROID_UI_NO_ROOT');
       } finally { await this.adb(['shell', 'rm', '-f', remote]).catch(() => {}); }
       await new Promise(resolveWait => setTimeout(resolveWait, 500));

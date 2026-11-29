@@ -418,6 +418,31 @@ test('Android positive text assertion waits for a loading WebView before recordi
   assert.equal(runtime.operations.length, 1);
 });
 
+test('Android system error dialog blocks app assertions without recording a false failure', async () => {
+  const execute = async (_command, args) => {
+    if (args.includes('devices')) return { code: 0, stdout: 'emulator-5554 device\n', stderr: '' };
+    if (args.includes('dumpsys')) return { code: 0, stdout: 'mCurrentFocus=Window{ com.example.app/.MainActivity }', stderr: '' };
+    if (args.includes('cat')) return { code: 0, stdout: '<hierarchy><node package="android" text="System UI isn\'t responding" resource-id="android:id/alertTitle"/><node package="android" text="Close app" resource-id="android:id/aerr_close"/></hierarchy>', stderr: '' };
+    return { code: 0, stdout: '', stderr: '' };
+  };
+  const runtime = new LiveQaRuntime(baseConfig, '/tmp/live-system-dialog', { browserType, execute });
+  const health = await runtime.doctor();
+  assert.deepEqual(health.android, { enabled: true, ready: false, reason: 'ANDROID_SYSTEM_DIALOG_BLOCKING' });
+  await assert.rejects(() => runtime.call('qa', 'android_assert_text',
+    { check: 'Initial counter', text: 'count is 0' }), /ANDROID_SYSTEM_DIALOG_BLOCKING/);
+  assert.equal(runtime.operations.length, 0);
+});
+
+test('Android readiness distinguishes a connected emulator from a usable UI', async () => {
+  const runtime = new LiveQaRuntime(baseConfig, '/tmp/live-unready-ui', { browserType,
+    execute: async (_command, args) => args.includes('devices')
+      ? { code: 0, stdout: 'emulator-5554 device\n', stderr: '' }
+      : { code: 1, stdout: '', stderr: 'UI automation unavailable' } });
+  const health = await runtime.doctor();
+  assert.deepEqual(health.android, { enabled: true, ready: false, reason: 'ANDROID_UI_NOT_READY' });
+  assert.equal(runtime.operations.length, 0);
+});
+
 test('retrying a live action with the same key returns one result without clicking twice', async t => {
   const runtime = new LiveQaRuntime(baseConfig, '/tmp/live-key-retry', { browserType });
   t.after(() => runtime.close());

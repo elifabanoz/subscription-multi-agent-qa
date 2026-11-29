@@ -375,7 +375,9 @@ export async function teamAudit(config, repo, out, { signal, onRerun } = {}) {
       if (started.browser !== 'manual' && !liveReady.browser.ready)
         throw new Error('Chromium is not ready after browser target startup.');
       if (started.android !== 'manual' && !liveReady.android.ready)
-        throw new Error('ADB is not ready after Android emulator startup.');
+        throw new Error(liveReady.android.reason === 'ANDROID_SYSTEM_DIALOG_BLOCKING'
+          ? 'Android emulator shows a system error dialog. Close it or restart the emulator, then rerun.'
+          : `Android emulator is not ready after startup (${liveReady.android.reason}). Check its screen and ADB connection, then rerun.`);
     }
     const outcome = await scheduleTeam(config, bus, async (task, context) => {
       const current = await doctor(config, runProcess, { signal: context.signal, activeSession: true });

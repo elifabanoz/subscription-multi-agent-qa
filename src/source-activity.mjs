@@ -14,19 +14,17 @@ function safeRelative(root, file) {
   if (!path || outside(rootPath, filePath)) return null;
   let canonicalRoot;
   try { canonicalRoot = realpathSync(rootPath); }
-  catch (error) { if (error.code !== 'ENOENT') return null; }
-  if (canonicalRoot) {
-    let probe = filePath;
-    for (;;) {
-      try {
-        if (outside(canonicalRoot, realpathSync(probe))) return null;
-        break;
-      } catch (error) {
-        if (error.code !== 'ENOENT') return null;
-        const parent = dirname(probe);
-        if (parent === probe) return null;
-        probe = parent;
-      }
+  catch { return null; }
+  let probe = filePath;
+  for (;;) {
+    try {
+      if (outside(canonicalRoot, realpathSync(probe))) return null;
+      break;
+    } catch (error) {
+      if (error.code !== 'ENOENT') return null;
+      const parent = dirname(probe);
+      if (parent === probe) return null;
+      probe = parent;
     }
   }
   return path.split(sep).join('/');

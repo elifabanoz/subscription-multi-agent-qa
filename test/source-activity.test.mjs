@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { sourceReadEvents, sourceReadResults } from '../src/source-activity.mjs';
 
-const root = resolve('example-project');
+const root = resolve('.');
 
 test('Claude Read events expose only repo-relative paths and tool IDs', () => {
   const event = JSON.stringify({ type: 'assistant', message: { content: [
@@ -53,4 +53,5 @@ test('source paths reject a link escaping the target root, including a missing l
   ] } });
   assert.deepEqual(sourceReadEvents('claude', event(join(targetRoot, 'linked', 'secret.txt')), targetRoot), []);
   assert.deepEqual(sourceReadEvents('claude', event(join(targetRoot, 'linked', 'missing.txt')), targetRoot), []);
+  assert.deepEqual(sourceReadEvents('claude', event(join(parent, 'missing-root', 'app.mjs')), join(parent, 'missing-root')), []);
 });

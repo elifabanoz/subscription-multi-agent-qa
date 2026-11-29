@@ -36,8 +36,10 @@ This is not a penetration-testing tool.
 
 ## Requirements
 
-- Linux, WSL2, or Windows for source and Chromium QA. Android startup/install and the optional Gradle build
-  are verified on WSL2; native Windows Android is not yet verified.
+- Linux, WSL2, or Windows for source and Chromium QA. Android startup, APK installation and UI text assertions
+  have been exercised on WSL2 and native Windows test AVDs. The optional Gradle debug build has been exercised
+  on both WSL2 and native Windows with an open-source Android sample. AVD health still depends on the host:
+  a System UI crash or unresponsive emulator makes UI assertions fail.
 - Node.js 22+
 - Git
 - Chromium installed through Playwright for browser QA
@@ -101,8 +103,9 @@ disabled so it cannot silently choose the wrong device.
 Add `--build-apk` to explicitly run the target project's `gradlew assembleDebug --no-daemon` when no APK exists.
 This executes that project's build code and supports only the standard debug APK output location; inspect the
 target project first. It never builds without this flag, and an AVD must still already exist.
-On native Windows, build an APK with the target project's own Windows build instructions; `--build-apk`
-currently requires a Linux/WSL shell.
+On native Windows, `--build-apk` uses the project's `gradlew.bat` and an installed Android SDK. It uses
+`JAVA_HOME` if set, otherwise Android Studio's bundled JDK when available. The target must include its
+own Gradle wrapper; custom build systems still need a manually supplied APK.
 Install the target app's own dependencies first (for example, `npm ci` in its web folder). Verify that its
 start script listens only on loopback; setup adds a loopback bind argument for detected `http-server` scripts.
 

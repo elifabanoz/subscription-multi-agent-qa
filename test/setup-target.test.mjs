@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { discoverTarget, buildDebugApk, createTargetConfig, setupTarget } from '../src/setup-target.mjs';
@@ -84,13 +84,10 @@ test('setup writes an ignored local config only once', async t => {
 test('debug APK build requires an explicit flag and a project Gradle wrapper', async t => {
   const repo = await mkdtemp(join(tmpdir(), 'subscription-qa-build-'));
   t.after(() => rm(repo, { recursive: true, force: true }));
-  if (process.platform === 'win32') {
-    await assert.rejects(() => buildDebugApk(repo), /Linux\/WSL shell/i);
-    return;
-  }
   await assert.rejects(() => buildDebugApk(repo), /No Gradle wrapper/i);
   await mkdir(join(repo, 'android/app/build/outputs/apk/debug'), { recursive: true });
-  await writeFile(join(repo, 'android/gradlew'), '#!/bin/sh\n');
+  await writeFile(join(repo, process.platform === 'win32' ? 'android/gradlew.bat' : 'android/gradlew'),
+    process.platform === 'win32' ? '@echo off\r\n' : '#!/bin/sh\n');
   const calls = [];
   const apk = await buildDebugApk(repo, { execute: async (command, args, options) => {
     calls.push({ command, args, cwd: options.cwd });
@@ -98,7 +95,9 @@ test('debug APK build requires an explicit flag and a project Gradle wrapper', a
     return { code: 0 };
   } });
   assert.equal(apk, 'android/app/build/outputs/apk/debug/app-debug.apk');
-  assert.deepEqual(calls[0].args, ['./gradlew', 'assembleDebug', '--no-daemon']);
-  assert.equal(calls[0].command, 'bash');
-  assert.equal(calls[0].cwd, join(repo, 'android'));
+  assert.deepEqual(calls[0].args, process.platform === 'win32'
+    ? ['/d', '/s', '/c', 'gradlew.bat', 'assembleDebug', '--no-daemon']
+    : ['./gradlew', 'assembleDebug', '--no-daemon']);
+  assert.equal(calls[0].command, process.platform === 'win32' ? 'cmd.exe' : 'bash');
+  assert.equal(await realpath(calls[0].cwd), await realpath(join(repo, 'android')));
 });

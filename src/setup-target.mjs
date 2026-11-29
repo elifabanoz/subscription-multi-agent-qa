@@ -66,10 +66,9 @@ export async function discoverTarget(repo, { sdkRoot = defaultSdkRoot(), execute
 }
 
 export async function buildDebugApk(repo, { execute = runProcess } = {}) {
-  if (process.platform === 'win32')
-    throw new Error('The opt-in Gradle build needs a Linux/WSL shell; build the APK with the project’s Windows instructions, then rerun setup.');
   const root = await realpath(repo);
-  const wrapper = (await Promise.all(['android/gradlew', 'gradlew'].map(async path =>
+  const windows = process.platform === 'win32';
+  const wrapper = (await Promise.all((windows ? ['android/gradlew.bat', 'gradlew.bat'] : ['android/gradlew', 'gradlew']).map(async path =>
     await exists(join(root, path)) ? path : null))).find(Boolean);
   if (!wrapper) throw new Error('No Gradle wrapper found; build the debug APK using this project’s own instructions.');
   const resolvedWrapper = await realpath(join(root, wrapper));
@@ -80,11 +79,17 @@ export async function buildDebugApk(repo, { execute = runProcess } = {}) {
   const env = { ...process.env };
   const sdk = defaultSdkRoot();
   if (!env.ANDROID_HOME && await exists(sdk)) env.ANDROID_HOME = sdk;
-  const result = await execute('bash', ['./gradlew', 'assembleDebug', '--no-daemon'],
+  if (windows && !env.JAVA_HOME) {
+    const studioJdk = join(process.env.ProgramFiles || 'C:\\Program Files', 'Android', 'Android Studio', 'jbr');
+    if (await exists(join(studioJdk, 'bin', 'java.exe'))) env.JAVA_HOME = studioJdk;
+  }
+  const result = await execute(windows ? 'cmd.exe' : 'bash',
+    windows ? ['/d', '/s', '/c', 'gradlew.bat', 'assembleDebug', '--no-daemon']
+      : ['./gradlew', 'assembleDebug', '--no-daemon'],
     { cwd, timeoutMs: 900000, env });
   if (result.code !== 0 || result.timedOut || result.overflow)
     throw new Error('Gradle debug APK build failed or timed out; check the target project build locally.');
-  const apkPath = wrapper === 'android/gradlew'
+  const apkPath = wrapper.startsWith('android/')
     ? 'android/app/build/outputs/apk/debug/app-debug.apk' : 'app/build/outputs/apk/debug/app-debug.apk';
   if (!await exists(join(root, apkPath)))
     throw new Error('Gradle completed but no standard app-debug.apk was found; configure the APK path manually.');

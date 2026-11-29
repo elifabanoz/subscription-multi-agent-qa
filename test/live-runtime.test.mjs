@@ -305,6 +305,25 @@ test('Android UI dump reports a non-idle animated screen without treating it as 
   assert.equal(calls.some(args => args.includes('rm')), true);
 });
 
+test('Android UI dump retries a transient null root before reading evidence', async () => {
+  const calls = []; let dumps = 0;
+  const execute = async (_command, args) => {
+    calls.push(args);
+    if (args.includes('uiautomator')) {
+      dumps++;
+      return { code: 0, stdout: dumps === 1 ? '' : 'UI hierarchy dumped',
+        stderr: dumps === 1 ? 'ERROR: null root node returned by UiTestAutomationBridge.' : '' };
+    }
+    if (args.includes('cat')) return { code: 0, stdout: '<hierarchy><node text="Ready" /></hierarchy>', stderr: '' };
+    return { code: 0, stdout: '', stderr: '' };
+  };
+  const runtime = new LiveQaRuntime(baseConfig, '/tmp/live-android-retry', { browserType, execute });
+  assert.match(await runtime.androidUiXml(), /text="Ready"/);
+  assert.equal(dumps, 2);
+  assert.equal(calls.filter(args => args.includes('cat')).length, 1);
+  assert.equal(calls.filter(args => args.includes('rm')).length, 2);
+});
+
 test('Android screenshots are default-deny unless explicitly enabled', async () => {
   const config = structuredClone(baseConfig);
   config.live.android.allowScreenshots = false;

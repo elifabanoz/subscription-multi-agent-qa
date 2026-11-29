@@ -206,13 +206,16 @@ export class LiveQaRuntime {
     return { checkName: checkName.trim(), status, kind };
   }
   async androidUiXml() {
-    const remote = `/sdcard/subscription-qa-${process.pid}-${randomUUID()}.xml`;
-    try {
-      const result = await this.adb(['shell', 'uiautomator', 'dump', remote]);
-      if (/could not get idle state/i.test(result)) throw new Error('ANDROID_UI_NOT_IDLE');
-      return await this.adb(['shell', 'cat', remote]);
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const remote = `/sdcard/subscription-qa-${process.pid}-${randomUUID()}.xml`;
+      try {
+        const result = await this.adb(['shell', 'uiautomator', 'dump', remote], 20000, { includeStderr: true });
+        const transient = /could not get idle state|null root node returned/i.exec(result)?.[0];
+        if (!transient) return await this.adb(['shell', 'cat', remote]);
+        if (attempt === 2) throw new Error(/idle/i.test(transient) ? 'ANDROID_UI_NOT_IDLE' : 'ANDROID_UI_NO_ROOT');
+      } finally { await this.adb(['shell', 'rm', '-f', remote]).catch(() => {}); }
+      await new Promise(resolveWait => setTimeout(resolveWait, 500));
     }
-    finally { await this.adb(['shell', 'rm', '-f', remote]).catch(() => {}); }
   }
   async assertAndroidAppForeground() {
     const output = await this.adb(['shell', 'dumpsys', 'window', 'windows']);
@@ -241,13 +244,13 @@ export class LiveQaRuntime {
     if (!bounded(value, 500)) throw new Error('INVALID_SELECTOR');
     return value;
   }
-  async adb(args, timeoutMs = 20000, { useSerial = true } = {}) {
+  async adb(args, timeoutMs = 20000, { useSerial = true, includeStderr = false } = {}) {
     if (!this.config.android?.enabled) throw new Error('ANDROID_LIVE_QA_DISABLED');
     const android = this.config.android;
     const serial = useSerial && android.serial ? ['-s', android.serial] : [];
     const result = await this.execute(android.adbCommand ?? 'adb', [...serial, ...args], { timeoutMs });
     if (result.code !== 0 || result.timedOut || result.overflow) throw new Error('ADB_COMMAND_FAILED');
-    return result.stdout;
+    return includeStderr ? `${result.stdout ?? ''}\n${result.stderr ?? ''}` : result.stdout;
   }
   async adbBinary(args, timeoutMs = 30000) {
     if (!this.config.android?.enabled) throw new Error('ANDROID_LIVE_QA_DISABLED');

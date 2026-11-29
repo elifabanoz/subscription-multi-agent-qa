@@ -9,10 +9,12 @@ subscriptions; the runner does not accept or proxy provider API keys.
 
 ## See a recorded real run
 
-[![Completed six-agent fixture run in the QA dashboard](docs/assets/real-fixture-preview.png)](https://elifabanoz.github.io/subscription-multi-agent-qa/)
+[![Completed six-agent fixture run in the QA dashboard](docs/assets/real-fixture-preview.png)](https://cdn.jsdelivr.net/gh/elifabanoz/subscription-multi-agent-qa@b70c7ad/docs/assets/real-fixture-run.mp4)
 
-[Watch the 38-second recording in your browser](https://elifabanoz.github.io/subscription-multi-agent-qa/) of an archived, completed run. Six agents
-finished on commit `0d61105`; the runner started a local web fixture and Android emulator, installed a
+[Play the 38-second MP4 directly](https://cdn.jsdelivr.net/gh/elifabanoz/subscription-multi-agent-qa@b70c7ad/docs/assets/real-fixture-run.mp4)
+or [download it from GitHub](docs/assets/real-fixture-run.mp4). GitHub's iOS file preview may not play
+repository video files; use the direct link in your browser. This is a recording of an archived, completed run.
+Six agents finished on commit `0d61105`; the runner started a local web fixture and Android emulator, installed a
 disposable test APK, and recorded 18 live tool operations. Six assertions produced passing live evidence;
 the agent report contains five passed checks and **11 checks explicitly marked not tested**. This recording
 shows the actual saved dashboard, not a simulated conversation. The targets are fixtures, so it demonstrates

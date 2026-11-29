@@ -18,7 +18,7 @@ async function main() {
   if (command === 'plan') {
     console.log(JSON.stringify({ modes: ['source-audit', 'live-team-source-audit', 'controlled-live-qa'],
       liveCapabilities: { browser: Boolean(config.live?.browser?.enabled), android: Boolean(config.live?.android?.enabled) },
-      team: teamLimits(config), maxParallel: config.maxParallel, perProviderParallel: 1,
+      team: teamLimits(config), maxParallel: config.maxParallel, perProviderParallel: config.perProviderParallel ?? 1,
       automaticApiFallback: false, liveUiTestsExecuted: false, tasks: config.tasks }, null, 2)); return;
   }
   if (command === 'doctor') {

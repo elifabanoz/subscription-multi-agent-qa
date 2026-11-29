@@ -29,8 +29,12 @@ export function validateConfig(config) {
     if (typeof value !== 'string' || !value.trim() || value.length > 500 || value.includes('\0'))
       throw new Error(`${label}.command must be a nonempty executable name or path.`);
   };
-  if (!Number.isInteger(config.maxParallel) || config.maxParallel < 1 || config.maxParallel > 4)
-    throw new Error('maxParallel must be an integer between 1 and 4.');
+  if (!Number.isInteger(config.maxParallel) || config.maxParallel < 1 || config.maxParallel > 8)
+    throw new Error('maxParallel must be an integer between 1 and 8.');
+  if (config.perProviderParallel !== undefined &&
+    (!Number.isInteger(config.perProviderParallel) || config.perProviderParallel < 1 ||
+      config.perProviderParallel > 4 || config.perProviderParallel > config.maxParallel))
+    throw new Error('perProviderParallel must be an integer between 1 and 4, no greater than maxParallel.');
   if (!Number.isInteger(config.timeoutMs) || config.timeoutMs < 1000 || config.timeoutMs > 3600000)
     throw new Error('timeoutMs must be 1000..3600000.');
   if (!Array.isArray(config.tasks) || !config.tasks.length) throw new Error('No tasks configured.');
@@ -379,7 +383,7 @@ ${JSON.stringify(dependencies).slice(0, 60000)}\n`;
 export async function schedule(config, execute, onChange = async () => {}) {
   validateConfig(config);
   const states = Object.fromEntries(config.tasks.map(t => [t.id, { state: 'pending', provider: t.provider }]));
-  const active = new Map(), busyProviders = new Set(), stoppedProviders = new Set();
+  const active = new Map(), busyProviders = new Map(), stoppedProviders = new Set();
   const terminal = value => ['completed', 'failed', 'blocked'].includes(value);
   while (Object.values(states).some(s => !terminal(s.state))) {
     for (const task of config.tasks) {
@@ -388,9 +392,9 @@ export async function schedule(config, execute, onChange = async () => {}) {
         states[task.id] = { state: 'blocked', provider: task.provider, reason: 'PROVIDER_OR_DEPENDENCY_UNAVAILABLE' };
         await onChange(states); continue;
       }
-      if (active.size >= config.maxParallel || busyProviders.has(task.provider) ||
+      if (active.size >= config.maxParallel || (busyProviders.get(task.provider) ?? 0) >= (config.perProviderParallel ?? 1) ||
           !task.dependsOn.every(id => states[id].state === 'completed')) continue;
-      states[task.id].state = 'running'; busyProviders.add(task.provider);
+      states[task.id].state = 'running'; busyProviders.set(task.provider, (busyProviders.get(task.provider) ?? 0) + 1);
       await onChange(states);
       const promise = (async () => {
         try {
@@ -401,7 +405,7 @@ export async function schedule(config, execute, onChange = async () => {}) {
         } catch {
           states[task.id] = { state: 'failed', provider: task.provider, reason: 'EXECUTION_ERROR' };
           stoppedProviders.add(task.provider);
-        } finally { busyProviders.delete(task.provider); }
+        } finally { busyProviders.set(task.provider, busyProviders.get(task.provider) - 1); }
         return task.id;
       })();
       active.set(task.id, promise);

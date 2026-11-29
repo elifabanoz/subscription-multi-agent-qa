@@ -148,6 +148,24 @@ test('scheduler respects dependencies, two global slots and one slot per provide
   assert.ok(Object.values(states).every(s => s.state === 'completed'));
 });
 
+test('source scheduler allows explicitly configured same-provider overlap', async () => {
+  const c = structuredClone(config);
+  c.tasks = [
+    { id: 'one', provider: 'codex', dependsOn: [], focus: 'Fixture' },
+    { id: 'two', provider: 'codex', dependsOn: [], focus: 'Fixture' },
+    { id: 'three', provider: 'claude', dependsOn: [], focus: 'Fixture' }
+  ];
+  c.maxParallel = 3; c.perProviderParallel = 2;
+  let active = 0, peak = 0;
+  const states = await schedule(c, async () => {
+    active++; peak = Math.max(peak, active);
+    await new Promise(resolve => setTimeout(resolve, 12));
+    active--; return { state: 'completed', result };
+  });
+  assert.equal(peak, 3);
+  assert.ok(Object.values(states).every(state => state.state === 'completed'));
+});
+
 test('provider failure stops its queue, blocks dependents and never switches provider', async () => {
   const calls = [];
   const states = await schedule(config, async task => {

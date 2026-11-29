@@ -103,7 +103,7 @@ export async function scheduleTeam(config, bus, execute, { onChange = async () =
   validateConfig(config);
   const limits = teamLimits(config);
   const states = Object.fromEntries(config.tasks.map(t => [t.id, { state: 'pending', provider: t.provider, turns: 0, initialComplete: false, history: [] }]));
-  const active = new Map(), busy = new Set(), stopped = new Map();
+  const active = new Map(), busy = new Map(), stopped = new Map();
   let totalTurns = 0, stopReason = null;
   const started = Date.now();
   bus.board = () => ({ totalTurns, maxTurns: limits.maxTurns, agents: config.tasks.map(t => ({ id: t.id, role: t.role ?? null,
@@ -160,9 +160,10 @@ export async function scheduleTeam(config, bus, execute, { onChange = async () =
           if (totalTurns >= limits.maxTurns || state.turns >= limits.maxTurnsPerAgent) {
             block(state, 'TURN_BUDGET_EXHAUSTED'); continue;
           }
-          if (active.size >= config.maxParallel || busy.has(task.provider)) continue;
+          if (active.size >= config.maxParallel || (busy.get(task.provider) ?? 0) >= (config.perProviderParallel ?? 1)) continue;
           const phase = state.initialComplete ? 'follow-up' : (depsReady ? 'primary' : 'respond-only');
-          state.state = 'running'; state.turns++; totalTurns++; busy.add(task.provider);
+          state.state = 'running'; state.turns++; totalTurns++;
+          busy.set(task.provider, (busy.get(task.provider) ?? 0) + 1);
           const readsBefore = bus.mailboxReads.get(task.id) ?? 0;
           bus.log('turn.started', { agentId: task.id, provider: task.provider, turn: state.turns });
           const context = { initialWorkAllowed: depsReady, previous: state.result ?? null,
@@ -213,7 +214,7 @@ export async function scheduleTeam(config, bus, execute, { onChange = async () =
               stopped.set(task.provider, { agentId: task.id, reason: 'EXECUTION_ERROR' });
             }
             finally {
-              busy.delete(task.provider);
+              busy.set(task.provider, busy.get(task.provider) - 1);
               state.history.push({ turn: state.turns, phase, state: state.state,
                 reason: phase === 'follow-up' ? state.followUpReason ?? null : state.reason ?? null,
                 diagnostic: phase === 'follow-up' ? state.followUpDiagnostic ?? null : state.diagnostic ?? null,

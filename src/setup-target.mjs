@@ -4,6 +4,7 @@ import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { createInterface } from 'node:readline/promises';
 import { runProcess, validateConfig } from './core.mjs';
+import { inspectProjectPaths, proposeTargetPlan } from './target-plan.mjs';
 
 const toolRoot = dirname(dirname(fileURLToPath(import.meta.url)));
 const exists = async path => Boolean(path && await access(path).then(() => true, () => false));
@@ -120,16 +121,21 @@ export function createTargetConfig(base, target, { webUrl = null, avd = null } =
 }
 
 export async function setupTarget(args = process.argv.slice(2),
-  { ask, output = console.log, configRoot = toolRoot, discover = discoverTarget, build = buildDebugApk } = {}) {
+  { ask, output = console.log, configRoot = toolRoot, discover = discoverTarget, build = buildDebugApk,
+    inspect = inspectProjectPaths } = {}) {
   const options = {};
   for (let i = 0; i < args.length; i++) {
     if (['--yes', '--build-apk', '--web-only'].includes(args[i])) { options[args[i].slice(2)] = true; continue; }
-    if (!['--repo', '--out', '--avd'].includes(args[i]) || !args[i + 1])
-      throw new Error('Use --repo PATH, optional --out qa.name.local.json, --avd NAME, --yes, --web-only, or --build-apk.');
+    if (!['--repo', '--out', '--avd', '--parallel', '--provider-parallel'].includes(args[i]) || !args[i + 1])
+      throw new Error('Use --repo PATH, optional --out qa.name.local.json, --avd NAME, --parallel N, --provider-parallel N, --yes, --web-only, or --build-apk.');
     options[args[i].slice(2)] = args[++i];
   }
   if (options['web-only'] && (options.avd || options['build-apk']))
     throw new Error('--web-only cannot be combined with --avd or --build-apk.');
+  for (const name of ['parallel', 'provider-parallel']) {
+    if (options[name] !== undefined && !/^[1-9]\d*$/.test(options[name]))
+      throw new Error(`--${name} must be a positive integer.`);
+  }
   const rl = ask || options.yes ? null : createInterface({ input: process.stdin, output: process.stdout });
   const question = ask ?? (options.yes ? async () => '' : prompt => rl.question(prompt));
   try {
@@ -163,7 +169,14 @@ export async function setupTarget(args = process.argv.slice(2),
     if (!/^qa(?:\.[a-zA-Z0-9_-]+)?\.local\.json$/.test(filename))
       throw new Error('Output must be a qa.*.local.json filename inside this tool repository.');
     const destination = join(configRoot, filename);
-    const config = createTargetConfig(base, target, { webUrl, avd });
+    const paths = await inspect(target.root);
+    const proposal = proposeTargetPlan(base, target, paths, {
+      parallel: options.parallel === undefined ? undefined : Number(options.parallel),
+      providerParallel: options['provider-parallel'] === undefined ? undefined : Number(options['provider-parallel'])
+    });
+    const config = createTargetConfig(proposal, target, { webUrl, avd });
+    output(`Proposed ${config.tasks.length} agents: ${config.tasks.map(task => task.id).join(', ')}.`);
+    output(`Parallel limits: ${config.maxParallel} total, ${config.perProviderParallel} per provider. Review the local config before running.`);
     await writeFile(destination, `${JSON.stringify(config, null, 2)}\n`, { flag: 'wx' });
     output(`Saved ${destination}`);
     const command = process.platform === 'win32' ? 'node src/cli.mjs team' : 'npm run team --';

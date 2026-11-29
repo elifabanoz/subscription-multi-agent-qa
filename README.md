@@ -43,7 +43,10 @@ node scripts/setup-target.mjs --repo /absolute/path/to/your-web-project --web-on
 ```
 
 Review the generated, Git-ignored `qa.local.json`: it shows the detected npm start script, local URL, enabled
-browser access, and agent tasks. Install the target project's own dependencies first. Then run:
+browser access, proposed agents, dependencies and parallel limits. Setup scans filenames without running the
+target or sending its code to a provider. It includes roles for detected web, Android, API, data and CI surfaces;
+the first real inventory agent then examines the code. The roster is fixed for that run, but you can edit or add
+tasks in the local config before starting. Install the target project's own dependencies first. Then run:
 
 ```bash
 node src/cli.mjs team --repo /absolute/path/to/your-web-project --config qa.local.json
@@ -70,7 +73,7 @@ agents or UI tests. For a real run, follow [Install](#install), [Configure](#con
 
 ## What it does
 
-- Runs up to two read-only agents in parallel, one per provider.
+- Runs read-only agents with configurable total and per-provider parallel limits.
 - Schedules configurable QA tasks with dependencies.
 - Gives agents a local MCP mailbox for questions, findings and follow-up tasks.
 - Requires evidence with repository-relative paths and line numbers.
@@ -173,6 +176,15 @@ cp qa.config.json qa.local.json
 Edit `repository`, task names, providers, dependencies and focus text in `qa.local.json`. Local config files
 matching `*.local.json` are ignored by Git. Task IDs must start with a lowercase letter and may contain
 lowercase letters, digits and hyphens.
+
+`setup:target` proposes a smaller team for a client-only project and more specialists when it detects API,
+data or delivery files. It does not infer feature behavior from filenames. The default proposal allows up to
+four simultaneous turns and two per provider for larger teams; small teams use fewer slots. To set your own
+bounds, pass `--parallel N --provider-parallel N` to setup, or edit `maxParallel` (1–8) and
+`perProviderParallel` (1–4, no higher than `maxParallel`) in the generated config. Each additional concurrent
+CLI session uses more local memory and subscription allowance. `node src/cli.mjs plan --config qa.local.json`
+prints the exact roster and limits without invoking agents. The project scan proposes a roster once during
+setup; agents can delegate work through their mailbox, but they cannot create new agent IDs during a run.
 
 Enable only the surfaces you intend to test:
 

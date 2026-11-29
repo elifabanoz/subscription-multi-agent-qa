@@ -38,6 +38,21 @@ test('available team tools follow live capabilities and screenshot consent', () 
   const androidWithScreenshots = names({ live: { android: { enabled: true, allowScreenshots: true } } });
   assert.ok(androidWithScreenshots.includes('android_screenshot'));
 });
+
+test('team scheduler honors configured total and provider limits', async () => {
+  const items = [task('one', 'codex'), task('two', 'codex'), task('three', 'claude')];
+  const c = config(items); c.maxParallel = 3; c.perProviderParallel = 2;
+  const bus = new MessageBus(items);
+  let active = 0, peak = 0;
+  const outcome = await scheduleTeam(c, bus, async agent => {
+    active++; peak = Math.max(peak, active);
+    handleInbox(bus, agent.id);
+    await new Promise(resolve => setTimeout(resolve, 12));
+    active--; return done();
+  });
+  assert.equal(peak, 3);
+  assert.ok(Object.values(outcome.states).every(state => state.state === 'completed'));
+});
 function handleInbox(bus, id) {
   const { messages } = bus.call(id, 'receive_messages', {});
   for (const message of messages) {

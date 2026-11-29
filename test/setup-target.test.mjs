@@ -69,6 +69,7 @@ test('setup writes an ignored local config only once', async t => {
   assert.equal(saved.live.browser.start.command, 'npm');
   assert.equal(saved.live.browser.baseUrl, 'http://127.0.0.1:5173');
   assert.equal(saved.live.android.enabled, false);
+  assert.deepEqual(saved.tasks.map(task => task.id), ['inventory', 'frontend-client', 'accessibility', 'cross-review']);
   assert.match(lines.at(-1), process.platform === 'win32' ? /node src\/cli\.mjs team/ : /npm run team --/);
   await assert.rejects(() => setupTarget(args, options), /EEXIST/);
   let builds = 0, discoveries = 0;
@@ -79,6 +80,19 @@ test('setup writes an ignored local config only once', async t => {
   });
   assert.equal(builds, 1);
   assert.equal(discoveries, 2);
+});
+
+test('setup accepts reviewed concurrency overrides and rejects invalid values', async t => {
+  const configRoot = await mkdtemp(join(tmpdir(), 'subscription-qa-parallel-'));
+  t.after(() => rm(configRoot, { recursive: true, force: true }));
+  await writeFile(join(configRoot, 'qa.config.json'), JSON.stringify(base));
+  const target = { root: configRoot, web: null, apkPath: null, packageName: null, avds: [] };
+  const options = { configRoot, discover: async () => target, inspect: async () => ['src/api/routes.ts', 'src/auth/login.ts'], output: () => {} };
+  const result = await setupTarget(['--repo', configRoot, '--parallel', '3', '--provider-parallel', '2', '--yes'], options);
+  assert.equal(result.config.maxParallel, 3);
+  assert.equal(result.config.perProviderParallel, 2);
+  assert.ok(result.config.tasks.some(task => task.id === 'backend-api'));
+  await assert.rejects(() => setupTarget(['--repo', configRoot, '--parallel', '0', '--yes'], options), /positive integer/);
 });
 
 test('setup accepts an explicit AVD when several devices are available', async t => {

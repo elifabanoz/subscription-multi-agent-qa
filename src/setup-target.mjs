@@ -30,7 +30,7 @@ export async function discoverTarget(repo, { sdkRoot = defaultSdkRoot(), execute
       if (script) {
         const command = pkg.scripts[script];
         const port = /(?:^|\s)(?:--port|-p)(?:=|\s+)(\d{2,5})\b/.exec(command)?.[1]
-          ?? (/\bvite\b/.test(command) ? '5173' : /\bwebpack\b/.test(command) ? '8080' : '3000');
+          ?? (/\bvite\b/.test(command) ? '5173' : /\b(?:webpack|http-server)\b/.test(command) ? '8080' : '3000');
         web = { cwd, script, port,
           ...(/^http-server\b/.test(command) ? { bindArgs: ['--', '-a', '127.0.0.1'] } : {}) };
         break;

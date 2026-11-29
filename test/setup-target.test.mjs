@@ -41,6 +41,11 @@ test('setup detects a web script, existing debug APK, AVD and manifest package',
   }) });
   assert.deepEqual(builtTarget.web, { cwd: 'web', script: 'serve', port: '7002',
     bindArgs: ['--', '-a', '127.0.0.1'] });
+  await writeFile(join(repo, 'web/package.json'), JSON.stringify({ scripts: { serve: 'http-server ./dist' } }));
+  const defaultPortTarget = await discoverTarget(repo, { sdkRoot: sdk, execute: async (_command, args) => ({
+    code: 0, stdout: args.includes('-list-avds') ? 'QA_Pixel\n' : "package: name='org.example.qa'\n"
+  }) });
+  assert.equal(defaultPortTarget.web.port, '8080');
 });
 
 test('setup leaves unavailable surfaces disabled and rejects nonlocal web URLs', async t => {

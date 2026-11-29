@@ -33,6 +33,13 @@ function publicSourcePath(value) {
   return value;
 }
 
+export function citedSourcePaths(checks = []) {
+  if (!Array.isArray(checks)) return [];
+  return [...new Set(checks.flatMap(check => sourceReferences(check)
+    .map(reference => publicSourcePath(reference.replace(/:\d+$/, '')))
+    .filter(Boolean)))].slice(0, 20);
+}
+
 export function dashboardSnapshot(record = {}) {
   const definitions = new Map((record.taskDefinitions ?? []).map(task => [task.id, task]));
   const taskIds = new Set([...definitions.keys(), ...Object.keys(record.tasks ?? {})]);
@@ -216,13 +223,14 @@ function eventCopy(item){
   if(item.type==='live.tool')return [person(item.agentId).name+': '+(toolNames[item.tool]||'Used '+item.tool),item.artifact||'Recorded tool action'];
   if(item.type==='source.requested')return [person(item.agentId).name+' requested a source file',item.path||'Path withheld'];
   if(item.type==='source.read')return [person(item.agentId).name+' read a source file',item.path||'Path withheld'];
+  if(item.type==='source.cited')return [person(item.agentId).name+' cited a source file',item.path||'Path withheld'];
   if(item.type==='source.failed')return [person(item.agentId).name+' could not read a source file',item.path||'Path withheld'];
   return [person(item.agentId).name,item.type]
 }
 function renderNotes(data,chat,expanded){
   const reported=data.tasks.filter(task=>task.summary||task.checkDetails?.length);
   if(!reported.length)return;
-  const section=node('section','work-notes');section.append(node('h3','','What each agent found'),node('p','work-notes-intro','Latest reported work and checks. Tool actions appear in Activity.'));
+  const section=node('section','work-notes');section.append(node('h3','','What each agent found'),node('p','work-notes-intro','Source observations are leads, not confirmed defects. Only recorded live assertions count as tested. Tool actions appear in Activity.'));
   for(const task of reported){
     const card=node('article','work-note');card.dataset.agent=task.id;card.dataset.search=[task.id,person(task.id).name,task.role].filter(Boolean).join(' ');
     const head=node('div','work-note-head');head.append(avatar(task.id,task.provider),node('span','',person(task.id).name),node('span','work-note-state',task.state));card.append(head);

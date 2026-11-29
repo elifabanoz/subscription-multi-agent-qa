@@ -34,7 +34,7 @@ function codexReadCommand(command) {
   if (typeof command !== 'string' || command.length > 512 || /[;&|`$\n\r]/.test(command)) return null;
   const wrapped = command.match(/^\/bin\/bash -lc (?:'([^']+)'|"([^"]+)")$/);
   const direct = wrapped ? wrapped[1] ?? wrapped[2] : command;
-  const match = direct.match(/^\s*(?:cat\s+|sed\s+-n\s+['"]?\d+(?:,\d+)?p['"]?\s+)(['"]?)([\w./-]+)\1\s*$/);
+  const match = direct.match(/^\s*(?:cat\s+|nl\s+-ba\s+|sed\s+-n\s+['"]?\d+(?:,\d+)?p['"]?\s+)(['"]?)([\w./-]+)\1\s*$/);
   return match?.[2] ?? null;
 }
 

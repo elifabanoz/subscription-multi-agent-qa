@@ -402,6 +402,39 @@ test('Android text assertions inspect decoded visible labels, not raw resource i
   assert.equal(resourceId.assertionStatus, 'failed');
 });
 
+test('Android positive text assertion waits for a loading WebView before recording one result', async () => {
+  let dumps = 0;
+  const execute = async (_command, args) => {
+    if (args.includes('dumpsys')) return { code: 0, stdout: 'mCurrentFocus=Window{ com.example.app/.MainActivity }', stderr: '' };
+    if (args.includes('cat')) return { code: 0, stdout: ++dumps < 3
+      ? '<hierarchy><node text=""/></hierarchy>'
+      : '<hierarchy><node text="count is 0"/></hierarchy>', stderr: '' };
+    return { code: 0, stdout: '', stderr: '' };
+  };
+  const runtime = new LiveQaRuntime(baseConfig, '/tmp/live-loading-webview', { browserType, execute });
+  const result = await runtime.call('qa', 'android_assert_text', { check: 'Initial counter', text: 'count is 0' });
+  assert.equal(result.assertionStatus, 'passed');
+  assert.equal(dumps, 3);
+  assert.equal(runtime.operations.length, 1);
+});
+
+test('retrying a live action with the same key returns one result without clicking twice', async t => {
+  const runtime = new LiveQaRuntime(baseConfig, '/tmp/live-key-retry', { browserType });
+  t.after(() => runtime.close());
+  await runtime.call('qa', 'browser_open', { path: '/', key: 'open-counter' });
+  const before = calls.filter(item => item === 'click').length;
+  const args = { selector: '#counter', key: 'click-counter-once' };
+  const [first, retry] = await Promise.all([
+    runtime.call('qa', 'browser_click', args),
+    runtime.call('qa', 'browser_click', { key: args.key, selector: args.selector })
+  ]);
+  assert.deepEqual(retry, first);
+  assert.equal(calls.filter(item => item === 'click').length - before, 1);
+  assert.equal(runtime.operations.length, 2);
+  await assert.rejects(() => runtime.call('qa', 'browser_click',
+    { selector: '#other', key: args.key }), /IDEMPOTENCY_KEY_CONFLICT/);
+});
+
 test('passed and failed claims require evidence created by that agent', () => {
   const report = { summary: 'Live check', handoff: 'None', checks: [
     { name: 'Login', status: 'passed', evidence: ['Observed dashboard [live:live-2]'] }

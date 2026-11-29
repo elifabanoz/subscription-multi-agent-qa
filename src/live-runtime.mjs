@@ -46,7 +46,7 @@ const rawLiveTools = [
   { name: 'android_devices', description: 'List Android devices and emulators visible to the configured adb command.', inputSchema: empty },
   { name: 'android_start_app', description: 'Start the configured Android package on the selected device.', inputSchema: empty },
   { name: 'android_dump_ui', description: 'Read the current Android UI hierarchy from the selected device.', inputSchema: empty },
-  { name: 'android_assert_text', description: 'Deterministically assert whether Android UI text is present or absent. The check name must exactly match the reported check.', inputSchema: {
+  { name: 'android_assert_text', description: 'Assert whether Android UI text is present or absent. Positive checks briefly retry while a WebView loads. The check name must exactly match the reported check.', inputSchema: {
     type: 'object', additionalProperties: false, required: ['check', 'text'], properties: {
       check: { type: 'string' }, text: { type: 'string' }, present: { type: 'boolean' }
     }
@@ -106,6 +106,7 @@ export class LiveQaRuntime {
     this.closed = false;
     this.pages = new Map();
     this.operationQueues = new Map();
+    this.replays = new Map();
     this.operations = [];
     this.sequence = 0;
     this.onOperation = onOperation;
@@ -270,6 +271,19 @@ export class LiveQaRuntime {
   call(agentId, name, args = {}, { signal } = {}) {
     if (this.closed) return Promise.reject(new Error('LIVE_QA_CLOSED'));
     if (signal?.aborted) return Promise.reject(new Error('LIVE_QA_CANCELLED'));
+    let replayId;
+    let signature;
+    if (args?.key !== undefined) {
+      if (typeof args.key !== 'string' || !/^[a-zA-Z0-9_.:-]{1,100}$/.test(args.key))
+        return Promise.reject(new Error('INVALID_LIVE_KEY'));
+      replayId = JSON.stringify([agentId, args.key]);
+      signature = JSON.stringify([name, Object.keys(args).filter(key => key !== 'key').sort()
+        .map(key => [key, args[key]])]);
+      const prior = this.replays.get(replayId);
+      if (prior) return prior.signature === signature ? prior.promise :
+        Promise.reject(new Error('LIVE_QA_IDEMPOTENCY_KEY_CONFLICT'));
+      if (this.replays.size >= 1000) return Promise.reject(new Error('LIVE_QA_IDEMPOTENCY_CAPACITY'));
+    }
     const queueKey = name.startsWith('android_') ? 'android-device' : `browser:${agentId}`;
     const previous = this.operationQueues.get(queueKey) ?? Promise.resolve();
     const operation = previous.catch(() => {}).then(() => {
@@ -277,6 +291,10 @@ export class LiveQaRuntime {
       return this.performCall(agentId, name, args);
     });
     this.operationQueues.set(queueKey, operation);
+    if (replayId) {
+      this.replays.set(replayId, { signature, promise: operation });
+      operation.catch(() => { if (this.replays.get(replayId)?.promise === operation) this.replays.delete(replayId); });
+    }
     operation.finally(() => {
       if (this.operationQueues.get(queueKey) === operation) this.operationQueues.delete(queueKey);
     }).catch(() => {});
@@ -371,8 +389,13 @@ export class LiveQaRuntime {
     }
     if (name === 'android_assert_text') {
       if (!bounded(args.text, 1000)) throw new Error('INVALID_ASSERTION_TEXT');
-      const xml = await this.androidUiXml();
-      const matched = androidVisibleText(xml).includes(args.text);
+      let matched = false;
+      for (let attempt = 0; attempt < 4; attempt++) {
+        const xml = await this.androidUiXml();
+        matched = androidVisibleText(xml).includes(args.text);
+        if (matched || args.present === false || attempt === 3) break;
+        await new Promise(resolveWait => setTimeout(resolveWait, 500));
+      }
       const passed = args.present === false ? !matched : matched;
       const status = passed ? 'passed' : 'failed';
       return this.record(agentId, name, { assertionStatus: status,
@@ -417,6 +440,7 @@ export class LiveQaRuntime {
         new Promise(resolveDrain => { drainTimer = setTimeout(resolveDrain, queueDrainTimeoutMs); })
       ]);
     } finally { clearTimeout(drainTimer); }
+    this.replays.clear();
     for (const { context } of this.pages.values()) await context.close().catch(() => {});
     this.pages.clear();
     if (this.browser) await this.browser.close().catch(() => {});

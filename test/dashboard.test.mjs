@@ -4,7 +4,7 @@ import { mkdtemp, readFile, mkdir, writeFile } from 'node:fs/promises';
 import { request as httpRequest } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { RunDashboard, dashboardSnapshot } from '../src/dashboard.mjs';
+import { RunDashboard, citedSourcePaths, dashboardSnapshot } from '../src/dashboard.mjs';
 
 const record = {
   repository: 'example/project', commit: '1234567890abcdef', mode: 'live-team-qa', totalTurns: 2,
@@ -50,6 +50,18 @@ test('dashboard activity retains safe relative source paths but rejects absolute
     { type: 'source.read', agentId: 'frontend', path: 'https://example.com/token' }
   ] });
   assert.deepEqual(snapshot.activity.map(item => item.path), ['src/app.mjs', null, null, null]);
+});
+
+test('source citations are distinct from confirmed reads and keep only safe paths', () => {
+  assert.deepEqual(citedSourcePaths([{ evidence: [
+    'app/counter.js:2 and app/counter.js:4',
+    'https://example.com/x.js:9 and ../private.env:1'
+  ] }]), ['app/counter.js']);
+  const snapshot = dashboardSnapshot({ ...record, activity: [
+    { type: 'source.cited', agentId: 'frontend', path: 'app/counter.js' }
+  ] });
+  assert.equal(snapshot.activity[0].type, 'source.cited');
+  assert.equal(snapshot.activity[0].path, 'app/counter.js');
 });
 
 test('dashboard exposes a newly added specialist and its reason', () => {
@@ -167,6 +179,7 @@ test('dashboard is loopback-only, token-scoped and writes a safe static archive'
   assert.equal(html.headers.get('x-frame-options'), 'DENY');
   const htmlText = await html.text();
   assert.match(htmlText, /Team conversation/);
+  assert.match(htmlText, /Source observations are leads, not confirmed defects/);
 
   const state = await fetch(new URL('state', url));
   assert.equal(state.status, 200);

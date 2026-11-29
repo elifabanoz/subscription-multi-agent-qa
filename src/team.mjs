@@ -5,7 +5,7 @@ import { schema, validateConfig, doctor, runProcess, parseOutput, promptFor, pro
 import { MessageBus, teamTools } from './message-bus.mjs';
 import { executionFailure, parseFailureReason } from './diagnostics.mjs';
 import { LiveQaRuntime } from './live-runtime.mjs';
-import { RunDashboard } from './dashboard.mjs';
+import { RunDashboard, citedSourcePaths } from './dashboard.mjs';
 import { sourceReadEvents, sourceReadResults } from './source-activity.mjs';
 
 export const teamSchema = { ...schema, required: [...schema.required, 'decision'],
@@ -415,6 +415,9 @@ export async function teamAudit(config, repo, out, { signal, onRerun } = {}) {
           const liveEvidence = runtime.evidenceFor(task.id);
           const result = parseOutput(task.provider, execution.stdout, { liveEvidence });
           if (!['done', 'waiting'].includes(result.decision)) throw new Error();
+          for (const path of citedSourcePaths(result.checks)) pushActivity({
+            type: 'source.cited', timestamp: new Date().toISOString(), agentId: task.id, path
+          });
           return { state: 'completed', result, evidenceIndependentlyVerified:
             result.checks.some(check => ['passed', 'failed'].includes(check.status)) };
         } catch (error) { return executionFailure(task.provider, execution, parseFailureReason(error)); }

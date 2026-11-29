@@ -9,9 +9,9 @@ subscriptions; the runner does not accept or proxy provider API keys.
 
 ## See a recorded real run
 
-[![Completed six-agent fixture run in the QA dashboard](docs/assets/real-fixture-preview.png)](docs/assets/real-fixture-run.mp4)
+[![Completed six-agent fixture run in the QA dashboard](docs/assets/real-fixture-preview.png)](https://elifabanoz.github.io/subscription-multi-agent-qa/)
 
-[Watch the 38-second recording](docs/assets/real-fixture-run.mp4) of an archived, completed run. Six agents
+[Watch the 38-second recording in your browser](https://elifabanoz.github.io/subscription-multi-agent-qa/) of an archived, completed run. Six agents
 finished on commit `0d61105`; the runner started a local web fixture and Android emulator, installed a
 disposable test APK, and recorded 18 live tool operations. Six assertions produced passing live evidence;
 the agent report contains five passed checks and **11 checks explicitly marked not tested**. This recording

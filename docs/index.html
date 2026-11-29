@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Subscription QA · Recorded run</title>
+  <meta name="description" content="A recorded six-agent Subscription QA run on local web and Android fixtures.">
+  <style>
+    :root { color-scheme: dark; font-family: system-ui, sans-serif; background: #101828; color: #f9fafb; }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; display: grid; place-items: center; }
+    main { width: min(100%, 1040px); padding: 24px; }
+    h1 { font-size: clamp(1.6rem, 4vw, 2.5rem); margin: 0 0 8px; }
+    p { color: #d0d5dd; line-height: 1.6; max-width: 70ch; }
+    video { display: block; width: 100%; aspect-ratio: 16 / 9; background: #000; border-radius: 12px; margin: 22px 0; }
+    a { color: #84caff; }
+    nav { display: flex; flex-wrap: wrap; gap: 20px; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Six agents, one recorded QA run</h1>
+    <p>This 38-second video shows the saved dashboard from a real Codex and Claude run. The browser page and
+      Android APK were local test fixtures. The recording demonstrates tool execution and evidence handling;
+      it does not claim QA coverage of a production app.</p>
+    <video controls playsinline preload="metadata" poster="assets/real-fixture-preview.png" aria-label="Recorded Subscription QA dashboard run">
+      <source src="assets/real-fixture-run.mp4" type="video/mp4">
+      Your browser cannot play this video. <a href="assets/real-fixture-run.mp4" download>Download the MP4</a>.
+    </video>
+    <nav>
+      <a href="assets/real-fixture-run.mp4" download>Download MP4</a>
+      <a href="https://github.com/elifabanoz/subscription-multi-agent-qa">Read the repository</a>
+    </nav>
+  </main>
+</body>
+</html>

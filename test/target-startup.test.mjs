@@ -6,7 +6,7 @@ import { EventEmitter } from 'node:events';
 import { mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { TargetStartup } from '../src/target-startup.mjs';
+import { TargetStartup, targetCommand } from '../src/target-startup.mjs';
 
 const temporaryRepo = async t => {
   const path = await mkdtemp(join(tmpdir(), 'subscription-qa-startup-'));
@@ -16,6 +16,32 @@ const temporaryRepo = async t => {
   });
   return path;
 };
+
+test('Windows npm target startup uses Node CLI instead of a shell', () => {
+  const mapped = targetCommand('npm', ['run', 'serve'], {
+    platform: 'win32', node: 'C:\\node.exe', env: { npm_execpath: 'C:\\npm-cli.js' }, exists: () => true
+  });
+  assert.deepEqual(mapped, { command: 'C:\\node.exe', args: ['C:\\npm-cli.js', 'run', 'serve'] });
+  assert.deepEqual(targetCommand('node', ['app.js'], { platform: 'win32' }),
+    { command: 'node', args: ['app.js'] });
+});
+
+test('Windows npm startup closes the app server descendant', { skip: process.platform !== 'win32' }, async t => {
+  const repo = await temporaryRepo(t);
+  const reservation = createTcpServer();
+  await new Promise(resolveListen => reservation.listen(0, '127.0.0.1', resolveListen));
+  const port = reservation.address().port;
+  await new Promise(resolveClose => reservation.close(resolveClose));
+  await writeFile(join(repo, 'package.json'), JSON.stringify({ scripts: { serve: 'node server.cjs' } }));
+  await writeFile(join(repo, 'server.cjs'),
+    `require('node:http').createServer((_q,r)=>r.end('ready')).listen(${port},'127.0.0.1');`);
+  const url = `http://127.0.0.1:${port}/`;
+  const target = new TargetStartup({ live: { browser: { enabled: true, baseUrl: url,
+    start: { command: 'npm', args: ['run', 'serve'], cwd: '.', readyPath: '/', timeoutMs: 10000 } } } }, repo);
+  assert.equal((await target.start()).browser, 'started');
+  await target.close();
+  assert.equal(await target.browserReady(url), false);
+});
 
 test('browser startup reuses a healthy local server without owning or stopping it', async t => {
   const repo = await temporaryRepo(t);

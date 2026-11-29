@@ -35,10 +35,9 @@ async function main() {
     return;
   }
   if (!['audit', 'team'].includes(command) || !options.repo) throw new Error('Usage: node src/cli.mjs plan|doctor|audit|team --repo /path/to/project');
-  if (process.platform === 'win32') throw new Error('Use WSL2 for this first release so timed-out agent process trees can be stopped reliably.');
   const controller = new AbortController();
   const interrupt = () => controller.abort();
-  if (command === 'team') { process.once('SIGINT', interrupt); process.once('SIGTERM', interrupt); }
+  if (command === 'team') { process.on('SIGINT', interrupt); process.on('SIGTERM', interrupt); }
   let report, rerunRequested;
   try {
     do {

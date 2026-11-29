@@ -1,13 +1,23 @@
 import { spawn } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { realpath, stat } from 'node:fs/promises';
-import { isAbsolute, relative, resolve, sep } from 'node:path';
-import { runProcess } from './core.mjs';
+import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
+import { runProcess, stopProcessTree } from './core.mjs';
 
 const delay = ms => new Promise(resolveDelay => setTimeout(resolveDelay, ms));
 const inside = (root, path) => {
   const rel = relative(root, path);
   return rel === '' || (rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel));
 };
+
+export function targetCommand(command, args, { platform = process.platform,
+  env = process.env, node = process.execPath, exists = existsSync } = {}) {
+  if (platform !== 'win32' || !['npm', 'npm.cmd'].includes(command)) return { command, args };
+  const cli = env.npm_execpath && /\.[cm]?js$/i.test(env.npm_execpath) && exists(env.npm_execpath) ? env.npm_execpath
+    : resolve(dirname(node), 'node_modules', 'npm', 'bin', 'npm-cli.js');
+  if (!exists(cli)) throw new Error('npm CLI entrypoint not found for Windows target startup.');
+  return { command: node, args: [cli, ...args] };
+}
 
 export class TargetStartup {
   constructor(config, repo, { execute = runProcess, launch = spawn, request = fetch } = {}) {
@@ -29,7 +39,9 @@ export class TargetStartup {
   }
 
   startProcess(command, args, cwd) {
-    const child = this.launch(command, args, { cwd, shell: false, detached: process.platform !== 'win32', stdio: 'ignore' });
+    const target = targetCommand(command, args);
+    const child = this.launch(target.command, target.args,
+      { cwd, shell: false, detached: process.platform !== 'win32', stdio: 'ignore', windowsHide: true });
     child.startFailure = false;
     child.on('error', () => { child.startFailure = true; });
     this.owned.push(child);
@@ -133,10 +145,7 @@ export class TargetStartup {
     for (const child of this.owned.reverse()) {
       if (!child.pid) continue;
       const stop = signal => {
-        try {
-          if (process.platform === 'win32') child.kill(signal);
-          else process.kill(-child.pid, signal);
-        } catch { /* Already stopped. */ }
+        try { stopProcessTree(child, signal); } catch { /* Already stopped. */ }
       };
       stop('SIGTERM');
       if (child.exitCode === null && child.signalCode === null)

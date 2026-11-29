@@ -153,6 +153,18 @@ export function providerEnvironment(environment = process.env, extras = {}) {
   return filtered;
 }
 
+export function stopProcessTree(child, signal = 'SIGTERM') {
+  if (!child.pid) return;
+  if (process.platform !== 'win32') { process.kill(-child.pid, signal); return; }
+  try {
+    const killer = spawn('taskkill', ['/PID', String(child.pid), '/T', '/F'],
+      { shell: false, windowsHide: true, stdio: 'ignore' });
+    const fallback = () => { try { child.kill(signal); } catch {} };
+    killer.on('error', fallback);
+    killer.on('close', code => { if (code !== 0) fallback(); });
+  } catch { try { child.kill(signal); } catch {} }
+}
+
 export function runProcess(command, args, { cwd, timeoutMs = 30000, input = '', env = process.env, signal, binaryStdout = false, onStdoutLine } = {}) {
   return new Promise(resolveResult => {
     let stdout = '', stdoutChunks = [], stderr = '', outputBytes = 0;
@@ -165,13 +177,10 @@ export function runProcess(command, args, { cwd, timeoutMs = 30000, input = '', 
     catch { resolveResult({ code: -1, stdout, stderr: 'CLI_START_FAILED', timedOut, overflow }); return; }
     const stop = () => {
       if (ended || killTimer) return;
-      try {
-        if (process.platform === 'win32') child.kill('SIGTERM');
-        else process.kill(-child.pid, 'SIGTERM');
-      } catch { /* process already exited */ }
+      try { stopProcessTree(child); } catch { /* process already exited */ }
       // Escalate on every stop path, including cancellation and output overflow.
       killTimer = setTimeout(() => {
-        try { if (process.platform !== 'win32') process.kill(-child.pid, 'SIGKILL'); else child.kill('SIGKILL'); } catch {}
+        try { stopProcessTree(child, 'SIGKILL'); } catch {}
       }, 3000);
     };
     const timer = setTimeout(() => { timedOut = true; stop(); }, timeoutMs);

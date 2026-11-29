@@ -17,6 +17,7 @@
     "check": "npm test && npm run plan",
     "setup:wsl": "bash scripts/bootstrap-wsl.sh",
     "setup:browser": "playwright install chromium",
+    "setup:target": "node scripts/setup-target.mjs",
     "plan": "node src/cli.mjs plan",
     "doctor": "node src/cli.mjs doctor",
     "live:doctor": "node src/cli.mjs live-doctor",

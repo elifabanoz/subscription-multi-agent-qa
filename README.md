@@ -30,12 +30,14 @@ store or proxy OpenAI/Anthropic API keys.
 
 Live QA is opt-in and disabled in the example config. The runner starts target processes only when explicit
 `live.browser.start` or `live.android.emulator` settings are present. It does not create production accounts,
-send email or choose a project's build/start command. Use an isolated local or staging target.
+send email or invent a project's build/start command. Setup can detect an existing npm script and only runs a
+Gradle build when `--build-apk` is explicitly passed. Use an isolated local or staging target.
 This is not a penetration-testing tool.
 
 ## Requirements
 
-- Linux or WSL2
+- Linux, WSL2, or Windows for source and Chromium QA. Android startup/install and the optional Gradle build
+  are verified on WSL2; native Windows Android is not yet verified.
 - Node.js 22+
 - Git
 - Chromium installed through Playwright for browser QA
@@ -47,6 +49,8 @@ Console/API authentication is intentionally rejected. Competing environment vari
 `OPENAI_API_KEY` and `ANTHROPIC_API_KEY` must not be set in the terminal running this tool.
 
 ## Install
+
+Linux or WSL2:
 
 ```bash
 git clone https://github.com/elifabanoz/subscription-multi-agent-qa.git
@@ -60,6 +64,10 @@ npm run setup:browser
 remain in the official CLI stores on the user's computer; they are never copied into this repository.
 The login check makes one minimal, tool-disabled Claude request so an expired OAuth session cannot be
 mistaken for a working subscription. It consumes a negligible amount of the user's normal allowance.
+On native Windows, use `npm ci`, `npm run setup:browser`, then `node src/cli.mjs doctor`. Run the CLI directly
+with `node src/cli.mjs team --repo C:/path/to/project --config qa.local.json`; PowerShell/npm versions differ
+in how they forward arguments after `npm run ... --`. The Windows runner stops timed-out process trees with
+`taskkill /T /F`, and npm target scripts launch through Node without an extra shell.
 
 ## Try the dashboard without subscriptions
 
@@ -72,6 +80,31 @@ Open the printed `127.0.0.1` URL to explore a synthetic team run. This demo does
 Chromium, ADB or a target application, and it consumes no subscription allowance. Press `Ctrl+C` to stop it.
 
 ## Configure
+
+For a common npm web app or an existing Android debug APK, generate an ignored local config interactively:
+
+```bash
+npm run setup:target -- --repo /absolute/path/to/your-project
+```
+
+On native Windows, use `node scripts/setup-target.mjs --repo C:/path/to/your-project`.
+
+The setup command looks for `dev`, `start` or `serve` in the project's root, `web`, `frontend`, `client`,
+`apps/web` or `examples/react`. It asks for the local web URL, detects a standard Android debug APK,
+its package name through `aapt`, and available AVDs. It enables only the surfaces it can configure and
+does not build or launch the target during ordinary setup. It writes `qa.local.json` in this tool repository and
+refuses to overwrite an existing file; use `--out qa.myproject.local.json` for another project. Review the
+generated file before running agents. For custom start commands, readiness paths, nonstandard APK locations,
+or other build systems, edit that file using the settings below. Android requires an existing APK and AVD.
+Add `--yes` to accept detected defaults without prompts. If multiple AVDs exist, that mode leaves Android
+disabled so it cannot silently choose the wrong device.
+Add `--build-apk` to explicitly run the target project's `gradlew assembleDebug --no-daemon` when no APK exists.
+This executes that project's build code and supports only the standard debug APK output location; inspect the
+target project first. It never builds without this flag, and an AVD must still already exist.
+On native Windows, build an APK with the target project's own Windows build instructions; `--build-apk`
+currently requires a Linux/WSL shell.
+Install the target app's own dependencies first (for example, `npm ci` in its web folder). Verify that its
+start script listens only on loopback; setup adds a loopback bind argument for detected `http-server` scripts.
 
 `qa.config.json` is a safe generic example. Copy it for project-specific changes:
 
@@ -239,7 +272,7 @@ npm run capture:demo
 
 - This release is a public technical preview for developers and QA teams, not a hosted SaaS product.
 - Real runs require the user's own active Codex and Claude subscription sessions.
-- The runner can start an explicitly configured local server and AVD and optionally install a specified APK on that emulator. It does not build, seed or deploy the target application; the user supplies the start command and either an APK or an already installed package.
+- The runner can start an explicitly configured local server and AVD and optionally install a specified APK on that emulator. The separate setup command can build a standard debug APK only with `--build-apk`; it does not seed or deploy the target application. Other build systems require a user-supplied APK.
 - Live browser and Android checks are opt-in. A configured capability is not reported as an executed test unless an operation actually ran.
 - GitHub Actions verifies code and the synthetic Chromium dashboard smoke test, but cannot verify private subscription sessions.
 - The synthetic dashboard demo is labeled as a demo; its sample messages and evidence do not prove any agent or UI test ran.

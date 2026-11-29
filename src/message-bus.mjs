@@ -29,6 +29,16 @@ export const teamTools = [
     type: 'object', additionalProperties: false, required: ['messageId'], properties: { messageId: { type: 'string' } }
   } },
   { name: 'get_team_status', description: 'Read the shared task board, teammate identities, states and turn/message budgets.', inputSchema: { type: 'object', properties: {}, additionalProperties: false } },
+  { name: 'request_agent', description: 'Add a distinct QA specialist during this run when current roles cannot cover a concrete finding. Explain the evidence and bounded assignment; the coordinator validates budgets and dependencies.', inputSchema: {
+    type: 'object', additionalProperties: false, required: ['id', 'provider', 'role', 'focus', 'reason', 'key'], properties: {
+      id: { type: 'string', pattern: '^[a-z][a-z0-9-]{0,63}$' },
+      provider: { type: 'string', enum: ['codex', 'claude'] },
+      role: { type: 'string', minLength: 1, maxLength: 80 },
+      focus: { type: 'string', minLength: 1, maxLength: 1000 },
+      reason: { type: 'string', minLength: 1, maxLength: 500 },
+      key: { type: 'string', minLength: 1, maxLength: KEY_MAX_LENGTH }
+    }
+  } },
   ...liveTools
 ];
 const teamToolNames = new Set(teamTools.map(tool => tool.name));
@@ -44,7 +54,8 @@ export class MessageBus {
     const fairShare = Math.max(1, Math.floor(maxMessages / Math.max(1, this.tasks.size)));
     this.maxMessagesPerAgent = maxMessagesPerAgent ?? fairShare;
     if (!Number.isInteger(this.maxMessagesPerAgent) || this.maxMessagesPerAgent < 1) throw new Error('INVALID_AGENT_MESSAGE_BUDGET');
-    this.messages = []; this.dedup = new Map(); this.liveDedup = new Map(); this.maxMessages = maxMessages;
+    this.messages = []; this.dedup = new Map(); this.liveDedup = new Map(); this.agentRequests = new Map();
+    this.agentRequester = null; this.maxMessages = maxMessages;
     this.sentByAgent = new Map();
     this.eventPath = eventPath; this.onEvent = onEvent; this.closed = false;
     this.tokens = new Map(); this.board = () => ({}); this.counter = 0;
@@ -70,6 +81,27 @@ export class MessageBus {
   outstanding(agentId) { return this.messages.filter(m => m.from === agentId && asks(m) && !m.replyId); }
   reservedReplies() { return this.messages.filter(m => asks(m) && !m.replyId).length; }
   budgetUsed() { return this.messages.length + this.reservedReplies(); }
+  requestAgent(agentId, args) {
+    if (!this.agentRequester) throw new Error('AGENT_CREATION_DISABLED');
+    if (!text(args.key, KEY_MAX_LENGTH) || !/^[a-zA-Z0-9_.:-]{1,100}$/.test(args.key))
+      throw new Error('INVALID_IDEMPOTENCY_KEY');
+    const signature = JSON.stringify([args.id, args.provider, args.role, args.focus, args.reason]);
+    const requestKey = `${agentId}:${args.key}`;
+    const previous = this.agentRequests.get(requestKey);
+    if (previous) {
+      if (previous.signature !== signature) throw new Error('IDEMPOTENCY_KEY_CONFLICT');
+      return { ...previous.result, duplicate: true };
+    }
+    const result = this.agentRequester(agentId, args);
+    this.agentRequests.set(requestKey, { signature, result });
+    return result;
+  }
+  registerAgent(task, requestedBy, reason) {
+    if (this.tasks.has(task.id)) throw new Error('DUPLICATE_AGENT');
+    this.tasks.set(task.id, task);
+    this.log('agent.added', { agentId: task.id, provider: task.provider, role: task.role,
+      requestedBy, reason });
+  }
   send(agentId, args, replyTo = null) {
     if (this.closed) throw new Error('RUN_CLOSED');
     if (!this.tasks.has(agentId) || !this.tasks.has(args.to)) throw new Error('UNKNOWN_AGENT');
@@ -123,6 +155,7 @@ export class MessageBus {
     if (this.closed) throw new Error('RUN_CLOSED');
     if (!args || typeof args !== 'object' || Array.isArray(args)) throw new Error('INVALID_ARGUMENTS');
     if (name === 'send_message') return this.send(agentId, args);
+    if (name === 'request_agent') return this.requestAgent(agentId, args);
     if (name === 'receive_messages') {
       this.mailboxReads.set(agentId, (this.mailboxReads.get(agentId) ?? 0) + 1);
       const messages = this.pending(agentId).map(m => ({ ...m }));

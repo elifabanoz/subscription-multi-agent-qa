@@ -45,7 +45,9 @@ test('API, identity, data, client and delivery signals expand the plan', () => {
   assert.equal(plan.maxParallel, 4);
   assert.equal(plan.perProviderParallel, 2);
   assert.throws(() => proposeTargetPlan(base, {}, paths, { parallel: 2, providerParallel: 3 }), /perProviderParallel/);
-  assert.throws(() => proposeTargetPlan(base, {}, paths, { parallel: 9 }), /maxParallel/);
+  const expanded = proposeTargetPlan(base, {}, paths, { parallel: 12, providerParallel: 6 });
+  assert.equal(expanded.maxParallel, 12);
+  assert.equal(expanded.perProviderParallel, 6);
 });
 
 test('a CLI or library project retains a source review when CI files exist', () => {

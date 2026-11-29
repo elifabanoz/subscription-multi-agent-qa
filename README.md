@@ -45,8 +45,10 @@ node scripts/setup-target.mjs --repo /absolute/path/to/your-web-project --web-on
 Review the generated, Git-ignored `qa.local.json`: it shows the detected npm start script, local URL, enabled
 browser access, proposed agents, dependencies and parallel limits. Setup scans filenames without running the
 target or sending its code to a provider. It includes roles for detected web, Android, API, data and CI surfaces;
-the first real inventory agent then examines the code. The roster is fixed for that run, but you can edit or add
-tasks in the local config before starting. Install the target project's own dependencies first. Then run:
+the first real inventory agent then examines the code. During the run, agents can request a new specialist for
+a distinct finding. The coordinator validates the request, adds it to the task board and makes cross-review wait
+for it or revisit its result. You can also edit tasks in the local config before starting. Install the target project's own dependencies
+first. Then run:
 
 ```bash
 node src/cli.mjs team --repo /absolute/path/to/your-web-project --config qa.local.json
@@ -180,11 +182,17 @@ lowercase letters, digits and hyphens.
 `setup:target` proposes a smaller team for a client-only project and more specialists when it detects API,
 data or delivery files. It does not infer feature behavior from filenames. The default proposal allows up to
 four simultaneous turns and two per provider for larger teams; small teams use fewer slots. To set your own
-bounds, pass `--parallel N --provider-parallel N` to setup, or edit `maxParallel` (1–8) and
-`perProviderParallel` (1–4, no higher than `maxParallel`) in the generated config. Each additional concurrent
-CLI session uses more local memory and subscription allowance. `node src/cli.mjs plan --config qa.local.json`
-prints the exact roster and limits without invoking agents. The project scan proposes a roster once during
-setup; agents can delegate work through their mailbox, but they cannot create new agent IDs during a run.
+bounds, pass `--parallel N --provider-parallel N` to setup, or edit the positive integer `maxParallel` and
+`perProviderParallel` (no higher than `maxParallel`) in the generated config. For example, `--parallel 12
+--provider-parallel 6` allows more than eight simultaneous turns and more than four from one provider when
+enough independent agents are ready. The default proposal stays conservative; higher concurrency uses more
+memory and can consume subscription allowance faster. `node src/cli.mjs plan --config qa.local.json` prints the
+starting roster and limits without invoking agents. During a real run, `request_agent` can add a new role with
+an explanation during an active run. Set `team.maxNewAgents` to control how many may be added;
+`0` disables it, and the value cannot exceed `team.maxTurns`. The default is eight additions. New agents use
+the same read-only provider permissions and shared turn, message and duration budgets. If cross-review is
+already running, it revisits the new specialist's result; if there is no budget left for that revisit, the
+request is rejected rather than silently omitting the new work from the final review.
 
 Enable only the surfaces you intend to test:
 

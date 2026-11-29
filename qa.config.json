@@ -5,6 +5,7 @@
   "team": {
     "maxTurnsPerAgent": 4,
     "maxTurns": 24,
+    "maxNewAgents": 8,
     "maxMessages": 100,
     "maxDurationMs": 3600000,
     "claudeMaxTurns": 90

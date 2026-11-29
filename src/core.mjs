@@ -29,12 +29,12 @@ export function validateConfig(config) {
     if (typeof value !== 'string' || !value.trim() || value.length > 500 || value.includes('\0'))
       throw new Error(`${label}.command must be a nonempty executable name or path.`);
   };
-  if (!Number.isInteger(config.maxParallel) || config.maxParallel < 1 || config.maxParallel > 8)
-    throw new Error('maxParallel must be an integer between 1 and 8.');
+  if (!Number.isSafeInteger(config.maxParallel) || config.maxParallel < 1)
+    throw new Error('maxParallel must be a positive integer.');
   if (config.perProviderParallel !== undefined &&
-    (!Number.isInteger(config.perProviderParallel) || config.perProviderParallel < 1 ||
-      config.perProviderParallel > 4 || config.perProviderParallel > config.maxParallel))
-    throw new Error('perProviderParallel must be an integer between 1 and 4, no greater than maxParallel.');
+    (!Number.isSafeInteger(config.perProviderParallel) || config.perProviderParallel < 1 ||
+      config.perProviderParallel > config.maxParallel))
+    throw new Error('perProviderParallel must be a positive integer no greater than maxParallel.');
   if (!Number.isInteger(config.timeoutMs) || config.timeoutMs < 1000 || config.timeoutMs > 3600000)
     throw new Error('timeoutMs must be 1000..3600000.');
   if (!Array.isArray(config.tasks) || !config.tasks.length) throw new Error('No tasks configured.');

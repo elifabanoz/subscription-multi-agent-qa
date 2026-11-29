@@ -114,6 +114,7 @@ export function dashboardSnapshot(record = {}) {
     type: event.type ?? 'unknown',
     agentId: event.agentId ?? null,
     provider: event.provider ?? null,
+    role: event.role ?? null,
     turn: event.turn ?? null,
     state: event.state ?? null,
     reason: event.reason ?? null,
@@ -207,6 +208,8 @@ function empty(title,detail=''){const box=node('div','empty');box.append(node('b
 function eventCopy(item){
   if(item.type==='turn.started')return [person(item.agentId).name+' started working','Turn '+item.turn+' · '+(item.provider||'agent')];
   if(item.type==='turn.finished')return [person(item.agentId).name+' finished a turn',[item.state,item.reason].filter(Boolean).join(' · ')];
+  if(item.type==='agent.added')return [person(item.from).name+' added '+person(item.agentId).name,
+    [item.role,item.reason].filter(Boolean).join(' · ')];
   if(item.type==='message.sent'){const verb={question:'asked',answer:'replied to',task:'assigned a task to',finding:'shared a finding with'}[item.kind]||'messaged';return [person(item.from).name+' '+verb+' '+person(item.to).name,item.scenarioId||item.kind||'Team message']}
   if(item.type==='mailbox.read')return [person(item.agentId).name+' checked messages',(item.messageCount||0)+' pending'];
   if(item.type==='message.acknowledged')return [person(item.agentId).name+' acknowledged a message','Included in the review'];

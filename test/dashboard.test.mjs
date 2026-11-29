@@ -52,6 +52,18 @@ test('dashboard activity retains safe relative source paths but rejects absolute
   assert.deepEqual(snapshot.activity.map(item => item.path), ['src/app.mjs', null, null, null]);
 });
 
+test('dashboard exposes a newly added specialist and its reason', () => {
+  const snapshot = dashboardSnapshot({ ...record,
+    taskDefinitions: [...record.taskDefinitions, { id: 'payment-review', provider: 'codex',
+      role: 'Payments', focus: 'Review checkout.' }],
+    tasks: { ...record.tasks, 'payment-review': { state: 'pending', provider: 'codex', turns: 0 } },
+    activity: [{ type: 'agent.added', agentId: 'payment-review', from: 'frontend',
+      provider: 'codex', role: 'Payments', reason: 'Checkout found in source.' }] });
+  assert.equal(snapshot.tasks[1].role, 'Payments');
+  assert.equal(snapshot.activity[0].reason, 'Checkout found in source.');
+  assert.equal(snapshot.activity[0].from, 'frontend');
+});
+
 test('dashboard work notes cite bounded relative source locations from reported evidence', () => {
   const snapshot = dashboardSnapshot({ ...record, tasks: { frontend: { ...record.tasks.frontend,
     result: { summary: 'Reviewed the login flow', checks: [{ name: 'Login', status: 'source_observation', evidence: [

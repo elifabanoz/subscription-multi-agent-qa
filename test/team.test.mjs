@@ -24,6 +24,12 @@ test('configured per-agent message limit is validated and preserved', () => {
   assert.throws(() => teamLimits(config(tasks, { maxMessages: 2, maxMessagesPerAgent: 3 })), /maxMessagesPerAgent/);
 });
 
+test('new agent budget follows the finite run turn budget', () => {
+  assert.equal(teamLimits(config()).maxNewAgents, 8);
+  assert.equal(teamLimits(config(tasks, { maxTurns: 3 })).maxNewAgents, 3);
+  assert.throws(() => teamLimits(config(tasks, { maxTurns: 3, maxNewAgents: 4 })), /maxNewAgents/);
+});
+
 test('available team tools follow live capabilities and screenshot consent', () => {
   const names = config => availableTeamTools(config).map(tool => tool.name);
   const sourceOnly = names({ live: { browser: { enabled: false }, android: { enabled: false } } });
@@ -52,6 +58,101 @@ test('team scheduler honors configured total and provider limits', async () => {
   });
   assert.equal(peak, 3);
   assert.ok(Object.values(outcome.states).every(state => state.state === 'completed'));
+});
+
+test('team scheduler can exceed eight global and four same-provider slots when configured', async () => {
+  const items = Array.from({ length: 10 }, (_, i) => task(`agent-${i}`, 'codex'));
+  const c = config(items); c.maxParallel = 10; c.perProviderParallel = 10;
+  const bus = new MessageBus(items);
+  let active = 0, peak = 0, release;
+  const gate = new Promise(resolve => { release = resolve; });
+  const outcome = await scheduleTeam(c, bus, async agent => {
+    active++; peak = Math.max(peak, active);
+    handleInbox(bus, agent.id);
+    if (active === 10) release();
+    await gate;
+    active--; return done();
+  });
+  assert.equal(peak, 10);
+  assert.ok(Object.values(outcome.states).every(state => state.state === 'completed'));
+});
+
+test('agents can add a specialist during a run before cross-review begins', async () => {
+  const items = [task('inventory', 'codex'), task('frontend-client', 'claude', ['inventory']),
+    task('cross-review', 'codex', ['frontend-client'])];
+  const c = config(items, { maxNewAgents: 2 });
+  const bus = new MessageBus(items); const order = [];
+  const request = { id: 'payment-review', provider: 'claude', role: 'Payments',
+    focus: 'Review payment validation and checkout errors.', reason: 'Payment flow found in source.', key: 'payment-review-1' };
+  const outcome = await scheduleTeam(c, bus, async agent => {
+    order.push(agent.id); handleInbox(bus, agent.id);
+    if (agent.id === 'inventory') {
+      assert.equal(bus.call(agent.id, 'request_agent', request).added, true);
+      assert.equal(bus.call(agent.id, 'request_agent', request).duplicate, true);
+      assert.throws(() => bus.call(agent.id, 'request_agent', { ...request, focus: 'Different work' }), /IDEMPOTENCY_KEY_CONFLICT/);
+    }
+    return done();
+  });
+  assert.ok(order.indexOf('payment-review') > order.indexOf('inventory'));
+  assert.equal(order.at(-1), 'cross-review');
+  assert.deepEqual(c.tasks.find(item => item.id === 'cross-review').dependsOn,
+    ['frontend-client', 'payment-review']);
+  assert.equal(outcome.states['payment-review'].state, 'completed');
+  assert.equal(bus.tasks.has('payment-review'), true);
+  assert.equal(bus.call('inventory', 'get_team_status').addedAgents, 1);
+});
+
+test('agent creation enforces the configured budget', async () => {
+  const items = [task('inventory', 'codex'), task('cross-review', 'claude', ['inventory'])];
+  const c = config(items, { maxNewAgents: 1 });
+  const bus = new MessageBus(items);
+  const request = id => ({ id, provider: 'codex', role: 'New reviewer', focus: 'Check another concern.',
+    reason: 'Distinct source concern.', key: id });
+  const outcome = await scheduleTeam(c, bus, async agent => {
+    handleInbox(bus, agent.id);
+    if (agent.id === 'inventory') {
+      bus.call(agent.id, 'request_agent', request('extra'));
+      assert.throws(() => bus.call(agent.id, 'request_agent', request('another')), /AGENT_BUDGET_EXHAUSTED/);
+    }
+    return done();
+  });
+  assert.equal(outcome.states.extra.state, 'completed');
+  assert.equal(bus.tasks.has('another'), false);
+});
+
+test('cross-review can add a specialist and revisit the new result', async () => {
+  const items = [task('inventory', 'codex'), task('cross-review', 'claude', ['inventory'])];
+  const c = config(items, { maxNewAgents: 1 });
+  const bus = new MessageBus(items); const order = [];
+  const outcome = await scheduleTeam(c, bus, async agent => {
+    order.push(agent.id);
+    handleInbox(bus, agent.id);
+    if (agent.id === 'cross-review' && order.filter(id => id === 'cross-review').length === 1)
+      assert.equal(bus.call(agent.id, 'request_agent', {
+        id: 'extra', provider: 'codex', role: 'Additional review', focus: 'Check another concern.',
+        reason: 'Distinct concern found during cross-review.', key: 'extra'
+      }).added, true);
+    return done();
+  });
+  assert.deepEqual(order, ['inventory', 'cross-review', 'extra', 'cross-review']);
+  assert.equal(outcome.states['cross-review'].turns, 2);
+  assert.equal(outcome.states['cross-review'].state, 'completed');
+  assert.equal(bus.tasks.has('extra'), true);
+});
+
+test('cross-review rejects new specialists when it cannot revisit them', async () => {
+  const items = [task('inventory', 'codex'), task('cross-review', 'claude', ['inventory'])];
+  const c = config(items, { maxNewAgents: 1, maxTurnsPerAgent: 1 });
+  const bus = new MessageBus(items);
+  await scheduleTeam(c, bus, async agent => {
+    handleInbox(bus, agent.id);
+    if (agent.id === 'cross-review') assert.throws(() => bus.call(agent.id, 'request_agent', {
+      id: 'late', provider: 'codex', role: 'Late review', focus: 'Check something else.',
+      reason: 'Found while cross-review was running.', key: 'late'
+    }), /REVIEW_BUDGET_EXHAUSTED/);
+    return done();
+  });
+  assert.equal(bus.tasks.has('late'), false);
 });
 function handleInbox(bus, id) {
   const { messages } = bus.call(id, 'receive_messages', {});
@@ -260,6 +361,28 @@ test('MCP bridge exposes only coordinator-enabled tools', async t => {
   assert.deepEqual(listed.result.tools.map(tool => tool.name), allowed);
   const denied = await client.request('tools/call', { name: 'browser_open', arguments: { path: '/', key: 'denied-browser' } });
   assert.deepEqual(denied.error, { code: -32602, message: 'Tool is not enabled for this run' });
+});
+
+test('MCP bridge can register a new agent in an active scheduled run', { timeout: 6000 }, async t => {
+  const items = [task('inventory', 'codex'), task('cross-review', 'claude', ['inventory'])];
+  const c = config(items, { maxNewAgents: 1 });
+  const bus = new MessageBus(items);
+  const endpoint = await bus.listen(); t.after(() => bus.close());
+  const outcome = await scheduleTeam(c, bus, async agent => {
+    if (agent.id === 'inventory') {
+      const client = mcpClient(t, endpoint, bus.issueToken(agent.id));
+      await client.request('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'fixture', version: '1' } });
+      await client.call('receive_messages');
+      const added = await client.call('request_agent', { id: 'api-specialist', provider: 'codex',
+        role: 'API specialist', focus: 'Review API error handling.',
+        reason: 'API entry points were found in the target.', key: 'api-specialist' });
+      assert.equal(added.added, true);
+    } else handleInbox(bus, agent.id);
+    return done();
+  });
+  assert.equal(outcome.states['api-specialist'].state, 'completed');
+  assert.deepEqual(c.tasks.find(agent => agent.id === 'cross-review').dependsOn,
+    ['inventory', 'api-specialist']);
 });
 
 test('MCP bridge reports explicit request cancellation instead of broker unavailability', { timeout: 6000 }, async t => {

@@ -92,6 +92,10 @@ test('setup accepts reviewed concurrency overrides and rejects invalid values', 
   assert.equal(result.config.maxParallel, 3);
   assert.equal(result.config.perProviderParallel, 2);
   assert.ok(result.config.tasks.some(task => task.id === 'backend-api'));
+  const expanded = await setupTarget(['--repo', configRoot, '--out', 'qa.expanded.local.json',
+    '--parallel', '12', '--provider-parallel', '6', '--yes'], options);
+  assert.equal(expanded.config.maxParallel, 12);
+  assert.equal(expanded.config.perProviderParallel, 6);
   await assert.rejects(() => setupTarget(['--repo', configRoot, '--parallel', '0', '--yes'], options), /positive integer/);
 });
 

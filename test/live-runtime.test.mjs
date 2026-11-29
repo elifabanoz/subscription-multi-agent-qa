@@ -293,6 +293,17 @@ test('Android foreground guard uses top resumed activity when newer window dumps
   await assert.rejects(() => foreign.assertAndroidAppForeground(), /ANDROID_APP_NOT_FOREGROUND/);
 });
 
+test('Android foreground guard rejects a system dialog even when the target app remains focused underneath', async () => {
+  const config = structuredClone(baseConfig);
+  const execute = async (_command, args) => ({ code: 0, stdout: args.includes('dumpsys') ?
+    'mCurrentFocus=Window{42 u0 Application Not Responding: com.android.systemui}\n' +
+    'mFocusedApp=AppWindowToken{43 com.example.app/.MainActivity}' : '', stderr: '' });
+  const runtime = new LiveQaRuntime(config, '/tmp/live-system-dialog', { browserType, execute });
+  await assert.rejects(() => runtime.assertAndroidAppForeground(), /ANDROID_APP_NOT_FOREGROUND/);
+  await assert.rejects(() => runtime.call('qa', 'android_tap', { x: 100, y: 200 }), /ANDROID_APP_NOT_FOREGROUND/);
+  assert.equal(runtime.operations.length, 0);
+});
+
 test('Android UI dump reports a non-idle animated screen without treating it as evidence', async () => {
   const calls = [];
   const execute = async (_command, args) => {

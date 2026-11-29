@@ -40,7 +40,10 @@ This is not a penetration-testing tool.
   have been exercised on WSL2 and native Windows test AVDs. The optional Gradle debug build has been exercised
   on both WSL2 and native Windows with an open-source Android sample. AVD health still depends on the host:
   a System UI crash or unresponsive emulator makes UI assertions fail. Automatically launched emulators
-  cold boot without loading or saving snapshots for repeatable UI checks; startup may take longer.
+  cold boot without loading or saving snapshots for repeatable UI checks; startup may take longer. On a
+  memory-constrained host, a cold boot or `maxParallel: 1` cannot guarantee a healthy System UI. Android
+  actions require the target's current window to be in front; a background app record does not authorize
+  interacting with a system dialog.
 - Node.js 22+
 - Git
 - Chromium installed through Playwright for browser QA
@@ -280,6 +283,7 @@ npm run capture:demo
 - Real runs require the user's own active Codex and Claude subscription sessions.
 - The runner can start an explicitly configured local server and AVD and optionally install a specified APK on that emulator. The separate setup command can build a standard debug APK only with `--build-apk`; it does not seed or deploy the target application. Other build systems require a user-supplied APK.
 - Live browser and Android checks are opt-in. A configured capability is not reported as an executed test unless an operation actually ran.
+- A fixture run's `not_tested` checks remain unexecuted in that run even when `npm run check` covers the same code with separate unit tests. The runner does not promote source review or unit-test knowledge into live UI evidence.
 - GitHub Actions verifies code and the synthetic Chromium dashboard smoke test, but cannot verify private subscription sessions.
 - The synthetic dashboard demo is labeled as a demo; its sample messages and evidence do not prove any agent or UI test ran.
 - The tool is not a penetration-testing framework and must not be pointed at systems without authorization.

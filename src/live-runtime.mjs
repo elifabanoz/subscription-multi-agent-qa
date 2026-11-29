@@ -219,7 +219,9 @@ export class LiveQaRuntime {
   }
   async assertAndroidAppForeground() {
     const output = await this.adb(['shell', 'dumpsys', 'window', 'windows']);
-    const focused = output.split(/\r?\n/).filter(line => /mCurrentFocus|mFocusedApp/.test(line)).join('\n');
+    const lines = output.split(/\r?\n/);
+    const focused = lines.find(line => /\bmCurrentFocus=/.test(line)) ??
+      lines.find(line => /\bmFocusedApp=/.test(line));
     const escaped = this.config.android.package.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const inTarget = new RegExp(`(?:^|[\\s{])${escaped}/`);
     if (focused) {

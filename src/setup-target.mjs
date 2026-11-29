@@ -123,17 +123,21 @@ export async function setupTarget(args = process.argv.slice(2),
   { ask, output = console.log, configRoot = toolRoot, discover = discoverTarget, build = buildDebugApk } = {}) {
   const options = {};
   for (let i = 0; i < args.length; i++) {
-    if (args[i] === '--yes' || args[i] === '--build-apk') { options[args[i].slice(2)] = true; continue; }
+    if (['--yes', '--build-apk', '--web-only'].includes(args[i])) { options[args[i].slice(2)] = true; continue; }
     if (!['--repo', '--out', '--avd'].includes(args[i]) || !args[i + 1])
-      throw new Error('Use --repo PATH, optional --out qa.name.local.json, --avd NAME, --yes, or --build-apk.');
+      throw new Error('Use --repo PATH, optional --out qa.name.local.json, --avd NAME, --yes, --web-only, or --build-apk.');
     options[args[i].slice(2)] = args[++i];
   }
+  if (options['web-only'] && (options.avd || options['build-apk']))
+    throw new Error('--web-only cannot be combined with --avd or --build-apk.');
   const rl = ask || options.yes ? null : createInterface({ input: process.stdin, output: process.stdout });
   const question = ask ?? (options.yes ? async () => '' : prompt => rl.question(prompt));
   try {
     const selectedRepo = options.repo ?? (await question('Target project directory: ')).trim();
     if (!selectedRepo) throw new Error('A target project directory is required.');
     let target = await discover(selectedRepo);
+    if (options['web-only'] && !target.web)
+      throw new Error('No common web start script found. Configure the web target manually or omit --web-only.');
     if (!target.apkPath && options['build-apk']) {
       output('Building the target project debug APK with its Gradle wrapper…');
       await build(target.root);
@@ -146,7 +150,8 @@ export async function setupTarget(args = process.argv.slice(2),
       const answer = (await question(`Local web URL [http://127.0.0.1:${target.web.port}/; - disables]: `)).trim();
       if (answer !== '-') webUrl = answer || `http://127.0.0.1:${target.web.port}/`;
     } else output('No common web start script found; web live mode stays disabled.');
-    if (options.avd) {
+    if (options['web-only']) output('Android live mode disabled by --web-only.');
+    else if (options.avd) {
       avd = options.avd;
       output(`Selected Android AVD: ${avd}`);
     } else if (target.apkPath && target.packageName && target.avds.length && (!options.yes || target.avds.length === 1)) {

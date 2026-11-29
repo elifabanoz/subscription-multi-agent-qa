@@ -5,7 +5,9 @@ real Chromium browser and Android emulator. It shows what each agent checked, li
 recorded evidence, and keeps untested work visible in the report. Bring your own ChatGPT/Codex and Claude
 subscriptions; the runner does not accept or proxy provider API keys.
 
-**Public technical preview.** This is a developer tool, not a hosted QA service.
+**Public technical preview.** This is a developer tool, not a hosted QA service. The
+[PolyForm Noncommercial license](LICENSE) permits only uses covered by its terms;
+commercial use needs a separate license.
 
 ## See a recorded real run
 
@@ -20,6 +22,39 @@ the agent report contains five passed checks and **11 checks explicitly marked n
 shows the actual saved dashboard, not a simulated conversation. The targets are fixtures, so it demonstrates
 the runner's plumbing and evidence handling, not QA coverage of a production app. Screenshots were disabled
 for this run.
+
+## Run QA on your own web app
+
+Use a local copy of an npm web project with a `dev`, `start`, or `serve` script. These commands work in a
+Windows PowerShell, Linux, or WSL2 terminal with Node.js 22+ and Git installed. Install the official
+[Codex CLI](https://developers.openai.com/codex/cli/) and
+[Claude Code CLI](https://code.claude.com/docs/en/overview) in that same environment first. Replace the example
+path with your project's absolute path:
+
+```bash
+git clone https://github.com/elifabanoz/subscription-multi-agent-qa.git
+cd subscription-multi-agent-qa
+npm ci
+npm run setup:browser
+codex login
+claude auth login
+node src/cli.mjs doctor
+node scripts/setup-target.mjs --repo /absolute/path/to/your-web-project --web-only --yes
+```
+
+Review the generated, Git-ignored `qa.local.json`: it shows the detected npm start script, local URL, enabled
+browser access, and agent tasks. Install the target project's own dependencies first. Then run:
+
+```bash
+node src/cli.mjs team --repo /absolute/path/to/your-web-project --config qa.local.json
+```
+
+The setup command only writes configuration; `team` starts the configured local server, opens Chromium, and
+prints a local dashboard URL. The report is saved under `runs/<id>/report.json`. A report can contain
+`not_tested` checks even when other checks passed; the CLI uses exit code 2 when the report needs attention.
+`--web-only` leaves Android disabled even if an APK and emulator are present. To add Android later, create a
+separate config with `--out qa.android.local.json` and omit `--web-only`; Android requires an APK and an AVD.
+Use an isolated local project and test accounts. A real run consumes your own subscription allowance.
 
 ## Try the dashboard
 
@@ -109,7 +144,8 @@ npm run setup:target -- --repo /absolute/path/to/your-project
 
 On native Windows, use `node scripts/setup-target.mjs --repo C:/path/to/your-project`.
 
-The setup command looks for `dev`, `start` or `serve` in the project's root, `web`, `frontend`, `client`,
+Add `--web-only --yes` to generate a web-only config without prompts or enabling Android, even if an APK
+and AVD are present. The setup command looks for `dev`, `start` or `serve` in the project's root, `web`, `frontend`, `client`,
 `apps/web` or `examples/react`. It asks for the local web URL, detects a standard Android debug APK,
 its package name through `aapt`, and available AVDs. It enables only the surfaces it can configure and
 does not build or launch the target during ordinary setup. It writes `qa.local.json` in this tool repository and

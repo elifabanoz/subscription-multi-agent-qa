@@ -96,6 +96,28 @@ test('setup accepts an explicit AVD when several devices are available', async t
     /detected AVD/i);
 });
 
+test('web-only setup never enables an available Android device', async t => {
+  const configRoot = await mkdtemp(join(tmpdir(), 'subscription-qa-web-only-'));
+  t.after(() => rm(configRoot, { recursive: true, force: true }));
+  await writeFile(join(configRoot, 'qa.config.json'), JSON.stringify(base));
+  const target = { root: join(configRoot, 'public-target'),
+    web: { cwd: '.', script: 'dev', port: '5173' },
+    apkPath: 'android/app/build/outputs/apk/debug/app-debug.apk', packageName: 'org.example.qa',
+    avds: ['QA_Pixel'] };
+  const lines = [];
+  const options = { configRoot, discover: async () => target, output: line => lines.push(line) };
+  const result = await setupTarget(['--repo', target.root, '--web-only', '--yes'], options);
+  assert.equal(result.config.live.browser.enabled, true);
+  assert.equal(result.config.live.android.enabled, false);
+  assert.match(lines.join('\n'), /Android live mode disabled by --web-only/);
+  await assert.rejects(() => setupTarget(['--repo', target.root, '--web-only', '--avd', 'QA_Pixel'], options),
+    /cannot be combined/);
+  await assert.rejects(() => setupTarget(['--repo', target.root, '--web-only', '--build-apk'], options),
+    /cannot be combined/);
+  await assert.rejects(() => setupTarget(['--repo', target.root, '--web-only', '--out', 'qa.none.local.json', '--yes'],
+    { ...options, discover: async () => ({ ...target, web: null }) }), /No common web start script found/);
+});
+
 test('debug APK build requires an explicit flag and a project Gradle wrapper', async t => {
   const repo = await mkdtemp(join(tmpdir(), 'subscription-qa-build-'));
   t.after(() => rm(repo, { recursive: true, force: true }));

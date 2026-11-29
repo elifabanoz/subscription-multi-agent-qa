@@ -125,7 +125,7 @@ export class TargetStartup {
         else {
           const settings = android.emulator;
           const port = android.serial.slice('emulator-'.length);
-          const args = ['-avd', settings.avd, '-port', port, '-no-snapshot-save'];
+          const args = ['-avd', settings.avd, '-port', port, '-no-snapshot-load', '-no-snapshot-save'];
           if (settings.headless) args.push('-no-window');
           const child = this.startProcess(settings.command ?? 'emulator', args, await this.cwd());
           await this.waitFor(() => this.androidBooted(), child, settings.timeoutMs ?? 180000, signal, 'Android emulator');

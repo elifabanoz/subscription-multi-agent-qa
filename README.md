@@ -39,7 +39,8 @@ This is not a penetration-testing tool.
 - Linux, WSL2, or Windows for source and Chromium QA. Android startup, APK installation and UI text assertions
   have been exercised on WSL2 and native Windows test AVDs. The optional Gradle debug build has been exercised
   on both WSL2 and native Windows with an open-source Android sample. AVD health still depends on the host:
-  a System UI crash or unresponsive emulator makes UI assertions fail.
+  a System UI crash or unresponsive emulator makes UI assertions fail. Automatically launched emulators
+  cold boot without loading or saving snapshots for repeatable UI checks; startup may take longer.
 - Node.js 22+
 - Git
 - Chromium installed through Playwright for browser QA

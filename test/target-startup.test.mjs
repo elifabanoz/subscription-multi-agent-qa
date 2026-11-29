@@ -89,7 +89,7 @@ test('emulator startup waits for boot and checks the configured package', async 
   const target = new TargetStartup({ live: { android: { enabled: true, serial: 'emulator-5554',
     package: 'com.android.settings', emulator: { avd: 'QA_Pixel', headless: true } } } }, repo, { execute, launch });
   assert.equal((await target.start()).android, 'started');
-  assert.deepEqual(launched[0].args, ['-avd', 'QA_Pixel', '-port', '5554', '-no-snapshot-save', '-no-window']);
+  assert.deepEqual(launched[0].args, ['-avd', 'QA_Pixel', '-port', '5554', '-no-snapshot-load', '-no-snapshot-save', '-no-window']);
   assert.equal(launched[0].options.shell, false);
   await target.close();
 });

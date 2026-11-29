@@ -135,6 +135,16 @@ test('Android app launch waits for the configured package to reach foreground', 
   await runtime.close();
 });
 
+test('runtime closes owned targets when an old live operation never settles', async () => {
+  const runtime = new LiveQaRuntime(baseConfig, '/tmp/live-close-stalled');
+  let targetsClosed = false;
+  runtime.operationQueues.set('browser:stalled', new Promise(() => {}));
+  runtime.startup = { close: async () => { targetsClosed = true; } };
+  await runtime.close({ queueDrainTimeoutMs: 20 });
+  assert.equal(targetsClosed, true);
+  assert.equal(runtime.closed, true);
+});
+
 test('browser screenshots mask editable fields', async () => {
   page.current = 'http://127.0.0.1:3000/login';
   page.screenshotOptions = null;

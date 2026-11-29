@@ -142,16 +142,17 @@ export class TargetStartup {
   }
 
   async close() {
-    for (const child of this.owned.reverse()) {
-      if (!child.pid) continue;
-      const stop = signal => {
-        try { stopProcessTree(child, signal); } catch { /* Already stopped. */ }
-      };
-      stop('SIGTERM');
+    const children = this.owned;
+    this.owned = [];
+    const stop = (child, signal) => {
+      try { stopProcessTree(child, signal); } catch { /* Already stopped. */ }
+    };
+    // Signal every owned target before waiting for a slow emulator to exit.
+    for (const child of children) if (child.pid) stop(child, 'SIGTERM');
+    await Promise.all(children.filter(child => child.pid).map(async child => {
       if (child.exitCode === null && child.signalCode === null)
         await Promise.race([new Promise(resolveExit => child.once('close', resolveExit)), delay(3000)]);
-      if (child.exitCode === null && child.signalCode === null) stop('SIGKILL');
-    }
-    this.owned = [];
+      if (child.exitCode === null && child.signalCode === null) stop(child, 'SIGKILL');
+    }));
   }
 }

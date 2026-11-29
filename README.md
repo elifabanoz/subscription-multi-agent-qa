@@ -216,8 +216,9 @@ file-access log. Reported check citations remain visible in each agent's work no
 Search and filter by agent, open recorded screenshots, and stop an active run from the dashboard. On a phone,
 Chat, Agents, Activity and Evidence are separate tabs. The connection label indicates only dashboard connectivity;
 the agent list and provenance chips show whether work or live UI checks actually ran.
-After the run, use **Download report** or **Run again**. A rerun creates a new private run directory and prints a
-new dashboard URL in the terminal. The terminal stays open for these actions; press Ctrl+C to close it. A standalone
+After the run, use **Download report**, **Run again**, or **Close run**. Closing stops the tool-owned web target
+and emulator and exits the runner normally. A rerun creates a new private run directory and prints a new
+dashboard URL in the terminal. The terminal stays open for these actions. A standalone
 `dashboard.html` snapshot is written beside `report.json` and `live-artifacts/` for local review. Open the archive
 from that directory to keep its report and screenshot links working.
 

@@ -403,9 +403,15 @@ export class LiveQaRuntime {
     }
     throw new Error('UNKNOWN_LIVE_TOOL');
   }
-  async close() {
+  async close({ queueDrainTimeoutMs = 5000 } = {}) {
     this.closed = true;
-    await Promise.allSettled([...this.operationQueues.values()]);
+    let drainTimer;
+    try {
+      await Promise.race([
+        Promise.allSettled([...this.operationQueues.values()]),
+        new Promise(resolveDrain => { drainTimer = setTimeout(resolveDrain, queueDrainTimeoutMs); })
+      ]);
+    } finally { clearTimeout(drainTimer); }
     for (const { context } of this.pages.values()) await context.close().catch(() => {});
     this.pages.clear();
     if (this.browser) await this.browser.close().catch(() => {});

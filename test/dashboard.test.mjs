@@ -181,9 +181,9 @@ test('dashboard serves only recorded PNG evidence, downloads finished reports an
   const image = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10, 0]);
   await writeFile(join(directory, 'live-artifacts', 'screen.png'), image);
   await writeFile(join(directory, 'report.json'), JSON.stringify({ outcome: 'done' }));
-  let stopped = 0, reruns = 0;
+  let stopped = 0, reruns = 0, closes = 0;
   const dashboard = new RunDashboard(record, { outputDirectory: directory, onStop: () => { stopped++; },
-    onRerun: () => { reruns++; } });
+    onRerun: () => { reruns++; }, onClose: () => { closes++; } });
   const url = await dashboard.listen();
   t.after(() => dashboard.close());
   assert.equal((await fetch(new URL('report', url))).status, 404);
@@ -195,6 +195,7 @@ test('dashboard serves only recorded PNG evidence, downloads finished reports an
   assert.equal((await fetch(new URL('stop', url), { method: 'POST' })).status, 202);
   assert.equal(stopped, 1);
   assert.equal((await fetch(new URL('rerun', url), { method: 'POST' })).status, 404);
+  assert.equal((await fetch(new URL('close', url), { method: 'POST' })).status, 404);
   dashboard.update({ ...record, finishedAt: '2026-01-01T01:00:00Z' });
   const report = await fetch(new URL('report', url));
   assert.equal(report.status, 200);
@@ -203,5 +204,23 @@ test('dashboard serves only recorded PNG evidence, downloads finished reports an
   assert.equal((await fetch(new URL('stop', url), { method: 'POST' })).status, 404);
   assert.equal((await fetch(new URL('rerun', url), { method: 'POST' })).status, 202);
   assert.equal(reruns, 1);
+  assert.equal((await fetch(new URL('rerun', url), { method: 'POST' })).status, 404);
+  assert.equal((await fetch(new URL('close', url), { method: 'POST' })).status, 404);
+  assert.equal(closes, 0);
+});
+
+test('finished dashboard can close once without rerunning and rejects another token', async t => {
+  let closes = 0, reruns = 0;
+  const dashboard = new RunDashboard({ ...record, finishedAt: '2026-01-01T01:00:00Z' },
+    { onClose: () => { closes++; }, onRerun: () => { reruns++; } });
+  const url = await dashboard.listen();
+  t.after(() => dashboard.close());
+  const html = await (await fetch(url)).text();
+  assert.match(html, /id="closeRun"/);
+  assert.equal((await fetch(new URL('/wrong-token/close', url), { method: 'POST' })).status, 404);
+  assert.equal((await fetch(new URL('close', url), { method: 'POST' })).status, 202);
+  assert.equal(closes, 1);
+  assert.equal(reruns, 0);
+  assert.equal((await fetch(new URL('close', url), { method: 'POST' })).status, 404);
   assert.equal((await fetch(new URL('rerun', url), { method: 'POST' })).status, 404);
 });

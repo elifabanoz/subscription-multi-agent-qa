@@ -253,7 +253,7 @@ export async function scheduleTeam(config, bus, execute, { onChange = async () =
 export async function teamAudit(config, repo, out, { signal, onRerun } = {}) {
   const stopController = new AbortController();
   const runSignal = signal ? AbortSignal.any([signal, stopController.signal]) : stopController.signal;
-  let rerunRequested = false, rerunResolve = null;
+  let rerunRequested = false, closeRequested = false, rerunResolve = null;
   validateConfig(config); const limits = teamLimits(config);
   const directory = resolve(repo);
   const git = await runProcess('git', ['rev-parse', '--show-toplevel'], { cwd: directory });
@@ -292,7 +292,8 @@ export async function teamAudit(config, repo, out, { signal, onRerun } = {}) {
   const endpoint = await bus.listen();
   const enabledToolNames = availableTeamTools(config).map(tool => tool.name);
   dashboard = new RunDashboard(record, { outputDirectory: out, onStop: () => stopController.abort(),
-    onRerun: onRerun ? () => { rerunRequested = true; onRerun(); rerunResolve?.(); } : null });
+    onRerun: onRerun ? () => { rerunRequested = true; onRerun(); rerunResolve?.(); } : null,
+    onClose: onRerun ? () => { closeRequested = true; rerunResolve?.(); } : null });
   const dashboardUrl = await dashboard.listen();
   const bridge = join(dirname(fileURLToPath(import.meta.url)), 'team-mcp.mjs');
   console.log(`Canlı mesajlar: ${join(out, 'events.jsonl')}`);
@@ -366,13 +367,13 @@ export async function teamAudit(config, repo, out, { signal, onRerun } = {}) {
     record.totalTurns = outcome.totalTurns; record.stopReason = outcome.stopReason;
     record.finishedAt = new Date().toISOString();
     await persist(outcome.states);
-    if (onRerun && !signal?.aborted && !rerunRequested) {
-      console.log('Run finished. Download the report or choose Run again in the dashboard. Press Ctrl+C to close.');
+    if (onRerun && !signal?.aborted && !rerunRequested && !closeRequested) {
+      console.log('Run finished. Download the report, run again, or close the run from the dashboard.');
       await new Promise(resolve => {
         const done = () => { signal?.removeEventListener('abort', done); resolve(); };
         rerunResolve = done;
         signal?.addEventListener('abort', done, { once: true });
-        if (rerunRequested || signal?.aborted) done();
+        if (rerunRequested || closeRequested || signal?.aborted) done();
       });
     }
     return record;
